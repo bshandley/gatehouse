@@ -13,6 +13,7 @@ export function DEFAULT_STATE() {
     header_name: "",
     allowed_domains: "",
     allowed_path_prefixes: "",
+    allowed_placements: "",
     allow_private: false,
     tls_allow_insecure: false,
     rate_limit_per_minute: "",
@@ -60,6 +61,7 @@ export function buildMetadata(state) {
 
   writeIfNonEmpty(out, "allowed_domains", state.allowed_domains);
   writeIfNonEmpty(out, "allowed_path_prefixes", state.allowed_path_prefixes);
+  writeIfNonEmpty(out, "allowed_placements", state.allowed_placements);
   writeIfTrue(out, "allow_private", state.allow_private);
   writeIfTrue(out, "tls_allow_insecure", state.tls_allow_insecure);
   writeIfPositiveInt(out, "rate_limit_per_minute", state.rate_limit_per_minute);
@@ -130,6 +132,10 @@ export function hydrateMetadata(metadata) {
   if ("allowed_path_prefixes" in remaining) {
     s.allowed_path_prefixes = String(remaining.allowed_path_prefixes ?? "");
     delete remaining.allowed_path_prefixes;
+  }
+  if ("allowed_placements" in remaining) {
+    s.allowed_placements = String(remaining.allowed_placements ?? "");
+    delete remaining.allowed_placements;
   }
   if ("allow_private" in remaining) {
     s.allow_private = String(remaining.allow_private).toLowerCase() === "true";

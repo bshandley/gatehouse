@@ -264,6 +264,12 @@ export function initDB(dataDir: string): Database {
   if (appRoleColNames.length > 0 && !appRoleColNames.includes("rate_limit_per_day")) {
     db.run("ALTER TABLE app_roles ADD COLUMN rate_limit_per_day INTEGER");
   }
+  if (appRoleColNames.length > 0 && !appRoleColNames.includes("token_gen")) {
+    // Token generation (BRA-166). AppRole JWTs carry it as "gen"; bumping it
+    // on secret_id rotation or suspension invalidates every token issued
+    // before. A JWT without the claim counts as generation 0.
+    db.run("ALTER TABLE app_roles ADD COLUMN token_gen INTEGER NOT NULL DEFAULT 0");
+  }
 
   // Lease migrations: approval lifecycle
   const leaseCols = db.query("PRAGMA table_info(leases)").all() as { name: string }[];
@@ -340,5 +346,38 @@ export function initDB(dataDir: string): Database {
     "CREATE INDEX IF NOT EXISTS idx_sso_login_state_created_at ON sso_login_state(created_at)"
   );
 
+  migrateAllowedDomainsWildcard(db);
+
   return db;
+}
+
+/** Settings key marking the 0.25.0 allowed_domains migration as done. */
+export const ALLOWED_DOMAINS_MIGRATION_KEY = "migration.allowed_domains_wildcard";
+
+/**
+ * 0.25.0 made allowed_domains fail closed: a secret without it cannot be
+ * proxied (BRA-165). So that upgrading breaks nothing, every secret that
+ * existed before stays as open as it was, now explicitly: allowed_domains
+ * "*". Runs once; secrets created afterwards are not stamped. Rows whose
+ * metadata is not valid JSON are skipped. Passthrough aliases are stamped
+ * too: /p never needed allowed_domains, but the same secret may also be used
+ * through /v1/proxy. The version is not bumped: the secret's effective
+ * policy is unchanged.
+ */
+function migrateAllowedDomainsWildcard(db: Database): void {
+  // Check and mark inside one transaction, and tolerate a concurrent opener
+  // (server and mcp-stdio on the same data dir) having marked it first.
+  db.transaction(() => {
+    if (db.query("SELECT 1 FROM settings WHERE key = ?").get(ALLOWED_DOMAINS_MIGRATION_KEY)) return;
+    // Archived versions too, so a rollback to a pre-upgrade version keeps
+    // working as it did.
+    for (const table of ["secrets", "secret_versions"]) {
+      db.run(
+        `UPDATE ${table} SET metadata = json_set(metadata, '$.allowed_domains', '*')
+         WHERE json_valid(metadata)
+           AND COALESCE(json_extract(metadata, '$.allowed_domains'), '') = ''`
+      );
+    }
+    db.query("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)").run(ALLOWED_DOMAINS_MIGRATION_KEY, new Date().toISOString());
+  }).immediate();
 }

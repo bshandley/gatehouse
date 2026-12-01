@@ -88,13 +88,18 @@ If you run behind such a proxy and rely on IP allowlists or auto-approve but lea
 
 ### Proxy hardening
 
-The proxy (`POST /v1/proxy` and the MCP `gatehouse_proxy` tool) lets agents call upstream HTTP APIs without ever holding the credential. Three layers of scoping apply, in order:
+The proxy (`POST /v1/proxy` and the MCP `gatehouse_proxy` tool) lets agents call upstream HTTP APIs without ever holding the credential. Four layers of scoping apply, in order:
 
 1. **Policy.** The agent's AppRole must have the `proxy` capability on the secret it wants to inject. No policy match, no proxy call.
-2. **`allowed_domains` per secret.** Restricts which hosts the secret can be forwarded to. A secret with `allowed_domains = "api.openai.com"` cannot be used to call `evil.com` even if the agent's policy allows proxy on it. An entry is a domain (which covers its subdomains), `*.domain`, `host:port`, or a CIDR range, and the list is validated when the secret is written.
-3. **`allowed_path_prefixes` per secret.** Restricts which URL paths a secret can hit, useful for scoping a broad credential (e.g. a fine-grained GitHub PAT) to a single repo's API surface. Match is path-segment aligned.
+2. **`allowed_placements` per secret.** Where the agent may put the secret: `header`, `url`, `body` (comma list; unset allows all). A `{{secret:...}}` in a URL or body can be sent to an allowed upstream that transforms or stores its input (reverses it, hex-encodes it, saves it and reads it back), and the scrubber cannot recognise a transformed value. `header` alone closes that path for secrets that only ever travel in a header. `inject`, `auto_inject`, a template in a header value, and passthrough all count as `header`.
+3. **`allowed_domains` per secret.** Restricts which hosts the secret can be forwarded to, and is required: a secret without it cannot be proxied (since 0.25.0). A secret with `allowed_domains = "api.example.com"` cannot be used to call `evil.example` even if the agent's policy allows proxy on it. An entry is a domain (which covers its subdomains), `*.domain`, `host:port`, a CIDR range, or `*` for any host. `*` is an explicit opt-out and is flagged in the UI. The list is validated when the secret is written. Passthrough is exempt from the requirement because its host is fixed by the operator's `upstream_url`.
+4. **`allowed_path_prefixes` per secret.** Restricts which URL paths a secret can hit, useful for scoping a broad credential (e.g. a fine-grained GitHub PAT) to a single repo's API surface. Match is path-segment aligned.
+
+Upgrading to 0.25.0 stamps `allowed_domains: *` once on every secret that existed without it, so nothing that worked before breaks. Replace `*` with real hosts as you go.
 
 **Private-network access** is allowed by default (`GATEHOUSE_PROXY_ALLOW_PRIVATE` is unset or anything other than `"false"`). This matches the homelab posture where your services live on `10.x` or `192.168.x` and blocking them by default would make the proxy useless. For deployments exposed to the public internet, set `GATEHOUSE_PROXY_ALLOW_PRIVATE=false` to fail-closed against `127.x`, `169.254.169.254`, `10.0.0.0/8`, etc., and selectively re-enable per secret with `metadata.allow_private=true`.
+
+When the block applies, a host name is resolved and every address it returns is checked, so a public name that points at a private address is refused, as is a name that does not resolve. Residual risk: the upstream fetch does its own lookup afterwards. Bun's DNS cache usually returns the same answer, but a name that rebinds with a very short TTL can still race the check; the connection is not pinned to the checked address.
 
 The per-secret `allowed_domains` allowlist is the primary host-scoping control. The private-network flag is defense-in-depth for the SSRF class specifically.
 
@@ -106,7 +111,15 @@ The per-secret `allowed_domains` allowlist is the primary host-scoping control. 
 
 A passthrough key (`gatehouse_pt_...`) is the AppRole's `role_id` and `secret_id` in one token, so treat it exactly like the `secret_id`: anyone holding it can act as that AppRole until it is revoked. Gatehouse stores nothing new for it. Rotate the AppRole's `secret_id` to revoke every passthrough key built from the old one; a verified key is cached for at most 5 minutes, and the cache entry is bound to the stored secret hash, so a rotation takes effect on the next request. Suspension and the AppRole's IP allowlist are read on every request and never cached. Failed key checks count against the per-IP login limiter. Only passthrough-key checks do: on `/p/`, as on `/v1`, a JWT or the root token is verified without the limiter, so anonymous or junk requests cannot lock a source IP out of passthrough.
 
-The response scrubber replaces whole occurrences of the secret, including across chunk boundaries, and of its base64 form when the value is Latin1. It matches no other encoding (URL-encoded, JSON-escaped, hex). It skips any redact value shorter than 8 characters, so a secret under 8 characters is never scrubbed (only its base64 form, if that is 8 or more). It does not recognise a fragment: an upstream that echoes only part of the key passes that part through. All of this is true of `/v1/proxy` as well.
+The response scrubber replaces whole occurrences of the secret, including across chunk boundaries, and of its base64 form when the value is Latin1. It matches no other encoding (URL-encoded, JSON-escaped, hex). It skips any redact value shorter than 8 characters, so a secret under 8 characters is never scrubbed (only its base64 form, if that is 8 or more). It does not recognise a fragment: an upstream that echoes only part of the key passes that part through. All of this is true of `/v1/proxy` as well. Set `allowed_placements: header` on a secret that never needs to be in a URL or body: then the agent cannot place it where a transforming upstream could return it.
+
+### Revocation
+
+Revocation takes effect on the next request, not at token expiry:
+
+- **Users.** Disabling or deleting a user rejects their live JWT on every route, including user management, onboarding and rotate links.
+- **AppRoles.** Every AppRole JWT is checked against its role on each request, and is authorized with the role's current policies and IP allowlist, not the ones it was issued with. Deleting or suspending a role rejects its tokens; rotating its `secret_id` (rotate or onboard exchange) or suspending it bumps the role's token generation, so tokens issued before stay dead even if the role is reinstated, and `/v1/auth/refresh` will not renew them.
+- **Leases.** Renewing an approved lease cannot ask for more than the granted TTL, cannot push the expiry past the lease's start plus 24 hours, and requires the caller to still hold `lease` or `proxy` on the path. After that, request a new lease or approval.
 
 ### SSO assurance shift
 

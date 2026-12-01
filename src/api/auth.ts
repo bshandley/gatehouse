@@ -1,3 +1,6 @@
+import { createAdminCheck } from "../auth/requireAdmin";
+import { createBearerVerifier } from "../auth/verifyBearer";
+import { signApproleJwt, tokenGeneration } from "../auth/approleJwt";
 import { Hono } from "hono";
 import { SignJWT, jwtVerify } from "jose";
 import { Database } from "bun:sqlite";
@@ -30,25 +33,10 @@ export function authRouter(db: Database, config: GatehouseConfig, audit: AuditLo
    * policies include "admin". User logins always sign JWTs with
    * policies: ["admin"], so logging in as a created user works.
    */
+  const adminCheck = createAdminCheck(config, db);
+  const bearerVerify = createBearerVerifier(config, db);
   async function requireAdmin(c: any): Promise<boolean> {
-    const authHeader = c.req.header("Authorization");
-    if (!authHeader?.startsWith("Bearer ")) return false;
-    const token = authHeader.slice(7);
-
-    const rootToken = process.env.GATEHOUSE_ROOT_TOKEN;
-    if (rootToken && token.length === rootToken.length && safeEqual(token, rootToken)) {
-      return true;
-    }
-
-    try {
-      const { payload } = await jwtVerify(token, secret, { issuer: "gatehouse" });
-      // Pre-auth TOTP tokens must not grant admin access.
-      if (payload.purpose === "totp-pending") return false;
-      const policies = (payload.policies as string[]) || [];
-      return policies.includes("admin");
-    } catch {
-      return false;
-    }
+    return (await adminCheck(c)).ok;
   }
 
   // Public: report whether SSO is configured. Used by the unauth login page to
@@ -361,17 +349,13 @@ h1{font-size:18px;margin:0 0 12px}p{color:#9ca3af;margin:0 0 24px}a{color:#6c63f
     );
 
     const policies = JSON.parse(role.policies);
-    const token = await new SignJWT({
-      sub: `approle:${role.display_name}`,
+    const token = await signApproleJwt(secret, {
       role_id,
+      display_name: role.display_name,
       policies,
-      ip_allowlist: allowlist.length > 0 ? allowlist : undefined,
-    })
-      .setProtectedHeader({ alg: "HS256" })
-      .setIssuer("gatehouse")
-      .setIssuedAt()
-      .setExpirationTime("24h")
-      .sign(secret);
+      ip_allowlist: allowlist,
+      token_gen: role.token_gen ?? 0,
+    });
 
     return c.json({
       token,
@@ -392,10 +376,10 @@ h1{font-size:18px;margin:0 0 12px}p{color:#9ca3af;margin:0 0 24px}a{color:#6c63f
   // from EXPIRED tokens - that would be a refresh-token model. Expired
   // means re-login from environment.
   //
-  // For AppRole tokens we re-check role suspension and IP allowlist on
-  // every refresh, so suspending a role takes effect at the next refresh
-  // (or sooner if the operator revokes via other means) instead of having
-  // to wait out a full 24h.
+  // For AppRole tokens we re-check existence, suspension, token generation
+  // and IP allowlist on every refresh. The bearer verifier applies the same
+  // role checks on every request, so a suspended or rotated role's tokens
+  // stop working immediately; refresh just refuses to renew them.
   router.post("/refresh", async (c) => {
     const ip = c.get("sourceIp") || "unknown";
 
@@ -438,7 +422,7 @@ h1{font-size:18px;margin:0 0 12px}p{color:#9ca3af;margin:0 0 24px}a{color:#6c63f
 
     if (payload.role_id) {
       const role = db
-        .query("SELECT suspended, ip_allowlist, display_name, policies FROM app_roles WHERE role_id = ?")
+        .query("SELECT suspended, ip_allowlist, display_name, policies, token_gen FROM app_roles WHERE role_id = ?")
         .get(payload.role_id) as any;
       if (!role) {
         recordFailure(ip);
@@ -447,6 +431,14 @@ h1{font-size:18px;margin:0 0 12px}p{color:#9ca3af;margin:0 0 24px}a{color:#6c63f
       if (role.suspended) {
         return c.json({ error: "AppRole is suspended", request_id: c.get("requestId") }, 403);
       }
+      // A token from before a secret_id rotation or a suspension is revoked:
+      // refresh must not renew it (BRA-166).
+      // Not charged to the login limiter: the token is validly signed, just
+      // revoked, and an agent retrying after a rotation must not lock out
+      // its own source IP.
+      if (tokenGeneration(payload) !== role.token_gen) {
+        return c.json({ error: "Token was revoked; re-login from role_id + secret_id", request_id: c.get("requestId") }, 401);
+      }
       const allowlist: string[] = role.ip_allowlist ? JSON.parse(role.ip_allowlist) : [];
       if (allowlist.length > 0 && !ipMatchesAllowlist(ip, allowlist)) {
         recordFailure(ip);
@@ -454,17 +446,13 @@ h1{font-size:18px;margin:0 0 12px}p{color:#9ca3af;margin:0 0 24px}a{color:#6c63f
       }
 
       const policies = JSON.parse(role.policies);
-      const newToken = await new SignJWT({
-        sub: `approle:${role.display_name}`,
+      const newToken = await signApproleJwt(secret, {
         role_id: payload.role_id,
+        display_name: role.display_name,
         policies,
-        ip_allowlist: allowlist.length > 0 ? allowlist : undefined,
-      })
-        .setProtectedHeader({ alg: "HS256" })
-        .setIssuer("gatehouse")
-        .setIssuedAt()
-        .setExpirationTime("24h")
-        .sign(secret);
+        ip_allowlist: allowlist,
+        token_gen: role.token_gen,
+      });
 
       db.query("UPDATE app_roles SET last_used = datetime('now') WHERE role_id = ?").run(payload.role_id);
 
@@ -556,13 +544,21 @@ h1{font-size:18px;margin:0 0 12px}p{color:#9ca3af;margin:0 0 24px}a{color:#6c63f
       return c.json({ error: "TOTP-pending tokens cannot introspect; complete TOTP first", request_id: c.get("requestId") }, 400);
     }
 
+    // Introspection must agree with every other route: a disabled user or a
+    // suspended, deleted or rotated AppRole's token is not reported as valid.
+    const live = await bearerVerify(tokenStr, c.get("sourceIp") || "unknown");
+    if (!live.ok) {
+      return c.json({ error: live.error, request_id: c.get("requestId") }, live.status);
+    }
+
     const expSec = typeof payload.exp === "number" ? payload.exp : null;
     const expiresAt = expSec ? new Date(expSec * 1000).toISOString() : null;
     const expiresIn = expSec ? Math.max(0, expSec - Math.floor(Date.now() / 1000)) : null;
 
     return c.json({
       identity: payload.sub,
-      policies: payload.policies || [],
+      // What is enforced: for an AppRole, the role's stored policies.
+      policies: live.auth.policies,
       source: payload.role_id ? "approle" : "user",
       expires_at: expiresAt,
       expires_in: expiresIn,
@@ -714,8 +710,10 @@ h1{font-size:18px;margin:0 0 12px}p{color:#9ca3af;margin:0 0 24px}a{color:#6c63f
     }
 
     const suspended = !!body.suspended;
-    db.query("UPDATE app_roles SET suspended = ? WHERE role_id = ?")
-      .run(suspended ? 1 : 0, roleId);
+    // Suspending also bumps the token generation, so reinstating the role
+    // later does not revive tokens issued before the suspension (BRA-166).
+    db.query("UPDATE app_roles SET suspended = ?, token_gen = token_gen + ? WHERE role_id = ?")
+      .run(suspended ? 1 : 0, suspended ? 1 : 0, roleId);
 
     return c.json({
       role_id: roleId,

@@ -80,7 +80,7 @@ One-shot links that rotate an existing AppRole's `secret_id` without touching it
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/v1/secrets?prefix=` | List secrets and dynamic configs the caller can use. Each entry has `kind` (`static` or `dynamic`) and `caps` (the capabilities the caller holds on it). Static entries add `version`, `metadata`, timestamps, `pattern_count`, and `top_pattern`; dynamic entries add `provider_type`. 403 only if candidates exist but policy hides all of them. |
+| GET | `/v1/secrets?prefix=` | List secrets and dynamic configs the caller can use. Each entry has `kind` (`static` or `dynamic`) and `caps` (the capabilities the caller holds on it). Static entries add `version`, `metadata`, timestamps, `pattern_count`, and `top_pattern`; dynamic entries add `provider_type`. Always 200: a prefix that matches only secrets you cannot see returns the same empty list as one that matches nothing. Every call is audited with candidate and visible counts. |
 | GET | `/v1/secrets/:path` | Get secret metadata. Any of `read`, `proxy`, `lease`, `list` on the path. |
 | GET | `/v1/secrets/:path/value` | Get secret value. Requires `read`. `Accept: text/plain` returns the bare value. |
 | GET | `/v1/secrets/:path/versions` | List stored versions (`read`). |
@@ -100,7 +100,7 @@ One-shot links that rotate an existing AppRole's `secret_id` without touching it
 | GET | `/v1/lease/pending` | Pending approval requests. Admins see all; others see their own. |
 | GET | `/v1/lease/:leaseId` | One lease, by `lease-` id. Owner or admin. |
 | POST | `/v1/lease/:path/request` | Request an approval-gated lease (`proxy` or `lease` on the path). Body `{ttl, justification, request_ttl}` (defaults 300, empty, 3600). Returns `{lease_id, status, request_expires_at, expires_at_if_approved}`: 202 for a new request, 200 when it deduplicates to an existing one. |
-| POST | `/v1/lease/:leaseId/renew` | Renew an approved lease (owner or admin). Body `{ttl}`, 10 to 86400. 409 if the lease is not approved. |
+| POST | `/v1/lease/:leaseId/renew` | Renew an approved lease (owner or admin; the caller must still hold `lease` or `proxy` on the path). Body `{ttl}`, at most the granted TTL (default: the granted TTL), else 400. The expiry is capped at the lease's start plus 86400 s; past that, 409 and a new lease is needed. 409 if the lease is not approved. |
 | POST | `/v1/lease/:leaseId/approve` | Approve a pending request (admin). 409 if it is no longer pending. |
 | POST | `/v1/lease/:leaseId/deny` | Deny a pending request (admin). Optional body `{reason}`. 409 if it is no longer pending. |
 | DELETE | `/v1/lease/:leaseId` | Revoke a lease (owner or admin). Handles both `lease-` and `dlease-` ids. |

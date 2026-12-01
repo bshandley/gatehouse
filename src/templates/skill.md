@@ -139,7 +139,8 @@ secret_id:
 4. If `pattern_count == 0`, read `allowed_domains` from the secret's
    metadata, that's the canonical host. Still don't probe, use what's
    listed. Your first successful call seeds the pattern for the next
-   agent.
+   agent. If `allowed_domains` is `*`, it names no host: ask the
+   operator which host to call rather than guessing.
 5. Call `gatehouse_proxy` with the template or inject shorthand
    (below). Never `gatehouse_get` just to read a value into context.
 
@@ -170,9 +171,9 @@ The flow:
    Each call audits as `lease.access` against that lease_id.
 4. If denied, read `denied_reason`. Adjust your justification and
    re-request if appropriate (a denied lease does NOT block re-requests).
-5. After expiry, you must re-request. Renew works on approved leases
-   (extends `expires_at` within `max_lease_ttl`) but don't renew
-   speculatively.
+5. After expiry, you must re-request. Renew works on approved leases,
+   for at most the TTL you were granted and never past 24 hours from
+   approval; after that, request again. Don't renew speculatively.
 6. If the operator hasn't responded after about 10 minutes, surface to
    the user ("waiting on approval for X") rather than spamming polls.
 
@@ -364,7 +365,12 @@ override this.
   `POST /v1/lease/<path>/request`), wait, then retry the original call.
 - **403 on proxy otherwise**: policy lacks `proxy` on that secret path,
   OR the target domain isn't in the secret's `allowed_domains` metadata,
-  OR the target is a private IP and the secret has `allow_private=false`.
+  OR the secret has no `allowed_domains` at all (it cannot be proxied
+  until the operator sets it),
+  OR the secret's `allowed_placements` forbids where you put it (use a
+  header: `inject` or `auto_inject`),
+  OR the target is (or resolves to) a private IP and private proxying is
+  blocked.
   Check `gatehouse_status` and `gatehouse_list`. Don't work around,
   tell the operator.
 - **403 on lease or checkout**: policy lacks `lease` on that secret

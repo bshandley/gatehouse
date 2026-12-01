@@ -213,12 +213,16 @@ export function passthroughRouter(deps: ProxyDeps & { db: Database; config: Gate
       sourceIp,
       requestId,
       secretPaths: [secretPath],
+      // Passthrough only ever injects into a request header.
+      placements: { [secretPath]: ["header"] },
+      // The host comes from the operator's upstream_url, not the caller.
+      hostFixedByOperator: true,
       auditUrl,
       resolveUrl: () => upstreamUrl,
       auditAction: "proxy.forward",
       auditExtra,
     };
-    const authz = authorizeProxyCall(deps, call);
+    const authz = await authorizeProxyCall(deps, call);
     if (!authz.ok) return denialResponse(c, authz.denial, (reason) => auditDenial(auth.identity, reason, secretPath));
 
     const secretValue = authz.resolved.get(secretPath)!;
@@ -381,6 +385,10 @@ function denialResponse(c: Ctx, d: ProxyDenial, audit: (reason: string) => void)
       return gatehouseError(c, 403, "forbidden", "No proxy capability on this alias's secret");
     case "domain_blocked":
       return gatehouseError(c, 403, "forbidden", "Upstream host is not in the secret's allowed domains");
+    case "domain_unset":
+      return gatehouseError(c, 403, "forbidden", "The secret has no allowed_domains");
+    case "placement_blocked":
+      return gatehouseError(c, 403, "placement_not_allowed", "This secret's allowed_placements does not include header");
     case "gate_blocked": {
       const { error: _e, request_id: _r, code: _c, ...fields } = d.gate.body as Record<string, unknown>;
       const message = typeof d.gate.body.error === "string" ? d.gate.body.error : "Blocked";

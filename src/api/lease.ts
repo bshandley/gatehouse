@@ -88,14 +88,23 @@ export function leaseRouter(
         if (lease.identity !== auth.identity && !isAdmin) {
           return c.json({ error: "Forbidden", request_id: c.get("requestId") }, 403);
         }
+        // The caller must still hold access to the path: losing the policy
+        // ends the ability to extend (BRA-167).
+        if (
+          !isAdmin &&
+          !policies.check(auth.policies, lease.secret_path, "lease") &&
+          !policies.check(auth.policies, lease.secret_path, "proxy")
+        ) {
+          return c.json({ error: "Forbidden", request_id: c.get("requestId") }, 403);
+        }
         if (lease.status !== "approved") {
           return c.json(
             { error: `Cannot renew a ${lease.status} lease`, request_id: c.get("requestId") },
             409
           );
         }
-        const body = await c.req.json<{ ttl?: number }>().catch(() => ({}));
-        const ttl = body.ttl || lease.ttl_seconds || 300;
+        const body = await c.req.json<{ ttl?: number }>().catch(() => ({} as { ttl?: number }));
+        const ttl = body.ttl ?? lease.ttl_seconds ?? 300;
         if (typeof ttl !== "number" || ttl < 10 || ttl > 86400) {
           return c.json(
             { error: "TTL must be between 10 and 86400 seconds", request_id: c.get("requestId") },
@@ -103,10 +112,22 @@ export function leaseRouter(
           );
         }
         const renewed = leases.renew(leaseId, ttl, auth.identity);
-        if (!renewed) {
+        if (!renewed.ok) {
+          if (renewed.reason === "ttl_exceeds_grant") {
+            return c.json(
+              { error: `TTL may not exceed the granted ${renewed.granted} seconds`, request_id: c.get("requestId") },
+              400
+            );
+          }
+          if (renewed.reason === "max_lifetime") {
+            return c.json(
+              { error: "Lease has reached its maximum lifetime; request a new lease", request_id: c.get("requestId") },
+              409
+            );
+          }
           return c.json({ error: "Lease is revoked or expired", request_id: c.get("requestId") }, 409);
         }
-        return c.json({ lease: renewed });
+        return c.json({ lease: renewed.lease });
       }
       if (leaseId.startsWith("lease-")) {
         return c.json({ error: "Lease not found", request_id: c.get("requestId") }, 404);

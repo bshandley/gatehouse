@@ -169,24 +169,30 @@ describe("LeaseManager", () => {
     expect(l2Check!.revoked).toBe(false);
   });
 
-  test("renew extends expires_at and updates ttl_seconds", async () => {
+  test("renew extends expires_at and keeps the granted ttl_seconds", async () => {
     const result = leases.checkout("test/key", "test-agent", 300)!;
     const originalExpiry = new Date(result.lease.expires_at).getTime();
     await new Promise((r) => setTimeout(r, 15));
-    const renewed = leases.renew(result.lease.id, 600, "test-agent");
-    expect(renewed).not.toBeNull();
-    expect(renewed!.ttl_seconds).toBe(600);
-    expect(new Date(renewed!.expires_at).getTime()).toBeGreaterThan(originalExpiry);
+    const renewed = leases.renew(result.lease.id, 300, "test-agent");
+    expect(renewed.ok).toBe(true);
+    if (!renewed.ok) return;
+    expect(renewed.lease.ttl_seconds).toBe(300);
+    expect(new Date(renewed.lease.expires_at).getTime()).toBeGreaterThan(originalExpiry);
   });
 
-  test("renew returns null for revoked lease", () => {
+  test("renew refuses a TTL above the granted one", () => {
+    const result = leases.checkout("test/key", "test-agent", 300)!;
+    expect(leases.renew(result.lease.id, 600, "test-agent")).toEqual({ ok: false, reason: "ttl_exceeds_grant", granted: 300 });
+  });
+
+  test("renew refuses a revoked lease", () => {
     const result = leases.checkout("test/key", "test-agent", 300)!;
     leases.revoke(result.lease.id, "test-agent");
-    expect(leases.renew(result.lease.id, 600, "test-agent")).toBeNull();
+    expect(leases.renew(result.lease.id, 300, "test-agent").ok).toBe(false);
   });
 
-  test("renew returns null for unknown lease", () => {
-    expect(leases.renew("lease-does-not-exist", 600, "test-agent")).toBeNull();
+  test("renew refuses an unknown lease", () => {
+    expect(leases.renew("lease-does-not-exist", 300, "test-agent").ok).toBe(false);
   });
 });
 

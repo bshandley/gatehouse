@@ -9,7 +9,7 @@
 //   <input id="x" data-list-kind="host" placeholder="api.example.com">
 //
 // Attributes:
-//   data-list-kind   cidr | host | pathPrefix | policyPath | word | phrase
+//   data-list-kind   cidr | host | pathPrefix | policyPath | word | phrase | placement
 //   data-list-sep    separator used for the stored value (default ", ")
 //
 // Behaviour, modelled on the recipient field of a mail client:

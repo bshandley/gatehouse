@@ -55,6 +55,10 @@ describe("postureChips", () => {
     expect(chips).toContainEqual({ label: "SCOPE", value: "no allowed_domains", variant: "warn" });
   });
 
+  test("allowed_domains * is flagged as any host", () => {
+    expect(postureChips({ allowed_domains: "*" })).toContainEqual({ label: "SCOPE", value: "any host", variant: "warn" });
+  });
+
   test("requires_approval=true is an accent chip", () => {
     const chips = postureChips({ requires_approval: "true" });
     expect(chips).toContainEqual({ label: "APPROVAL", value: "required", variant: "accent" });

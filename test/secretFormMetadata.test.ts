@@ -273,3 +273,14 @@ describe("isAliasConflict", () => {
     expect(isAliasConflict(null)).toBe(false);
   });
 });
+
+describe("allowed_placements form field (BRA-164)", () => {
+  test("round-trips through build and hydrate, and is omitted when empty", () => {
+    const state = { ...DEFAULT_STATE(), allowed_placements: "header" };
+    const meta = buildMetadata(state);
+    expect(meta.allowed_placements).toBe("header");
+    expect(hydrateMetadata(meta).allowed_placements).toBe("header");
+    expect(hydrateMetadata(meta).custom).toEqual([]);
+    expect("allowed_placements" in buildMetadata(DEFAULT_STATE())).toBe(false);
+  });
+});

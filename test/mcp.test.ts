@@ -12,6 +12,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { AuthContext } from "../src/auth/middleware";
+import { defaultAnyHost } from "./helpers/anyHost";
 
 describe("MCP Server", () => {
   let mcp: ReturnType<typeof createMCPHandler>;
@@ -46,7 +47,7 @@ rules:
 
     const db = initDB(dir);
     audit = new AuditLog(db);
-    secrets = new SecretsEngine(db, Buffer.from("b".repeat(64), "hex"));
+    secrets = defaultAnyHost(new SecretsEngine(db, Buffer.from("b".repeat(64), "hex")));
     const leases = new LeaseManager(db, secrets, audit);
     const policies = new PolicyEngine(configDir);
     mcp = createMCPHandler(secrets, leases, policies, audit);
@@ -536,7 +537,7 @@ rules:
     const db = initDB(dir);
     audit = new AuditLog(db);
     const masterKey = Buffer.from("c".repeat(64), "hex");
-    secrets = new SecretsEngine(db, masterKey);
+    secrets = defaultAnyHost(new SecretsEngine(db, masterKey));
     const leases = new LeaseManager(db, secrets, audit);
     const policies = new PolicyEngine(configDir);
     dynamic = new DynamicSecretsManager(db, audit, masterKey);
@@ -681,7 +682,7 @@ rules:
     const db2 = initDB(join(dir, "x"));
     const audit2 = new AuditLog(db2);
     const masterKey = Buffer.from("d".repeat(64), "hex");
-    const secrets2 = new SecretsEngine(db2, masterKey);
+    const secrets2 = defaultAnyHost(new SecretsEngine(db2, masterKey));
     const leases2 = new LeaseManager(db2, secrets2, audit2);
     const policies2 = new PolicyEngine(configDir);
     const mcpNoDyn = createMCPHandler(

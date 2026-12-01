@@ -66,7 +66,7 @@ Response shape matches `/v1/auth/approle/login`:
 }
 ```
 
-Refresh re-checks AppRole suspension, IP allowlist, and the current policy list, so the new token reflects any operator changes since your last login. Refresh **does not** issue a new JWT from an expired one - `401` from `/refresh` means the token is past its TTL or the AppRole was deleted/suspended; fall back to a full re-login from `role_id` / `secret_id`.
+Refresh re-checks AppRole suspension, IP allowlist, and the current policy list, so the new token reflects any operator changes since your last login. Refresh **does not** issue a new JWT from an expired one - `401` from `/refresh` means the token is past its TTL, the AppRole was deleted, or the token was revoked (the operator rotated your `secret_id` or suspended the role); fall back to a full re-login from `role_id` / `secret_id`. The same checks apply on every request, so a revoked token stops working immediately, not at refresh.
 
 ### Refreshing the installed skill (without re-onboarding)
 

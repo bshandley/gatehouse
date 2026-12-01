@@ -28,6 +28,11 @@ function seed(): string {
   new PolicyEngine(dir, db).savePolicy("ui-made-reader", [{ path: "api-keys/*", capabilities: ["read"] }]);
   db.query("INSERT INTO users (username, display_name, password_hash, role, enabled) VALUES ('alice', 'Alice', 'x', 'admin', 1)").run();
   db.query("INSERT INTO users (username, display_name, password_hash, role, enabled) VALUES ('gone', 'Gone', 'x', 'admin', 0)").run();
+  // AppRole JWTs are re-checked against app_roles (BRA-166): the role must exist.
+  // Authorization uses the role's stored policies, so each role holds what its test expects.
+  db.query(`INSERT INTO app_roles (role_id, secret_hash, display_name, policies) VALUES ('r1', 'x', 'reader', '["no-such-policy"]')`).run();
+  db.query(`INSERT INTO app_roles (role_id, secret_hash, display_name, policies) VALUES ('r2', 'x', 'reader', '["ui-made-reader"]')`).run();
+  db.query("INSERT INTO app_roles (role_id, secret_hash, display_name, policies, suspended) VALUES ('r-suspended', 'x', 'paused', '[]', 1)").run();
   db.close();
   return dir;
 }
@@ -79,13 +84,15 @@ describe("stdio MCP identity", () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
-  test("an expired JWT, a TOTP pre-auth JWT, and a disabled user's JWT are refused", async () => {
+  test("an expired JWT, a TOTP pre-auth JWT, a disabled user's JWT, and a suspended or deleted AppRole's JWT are refused", async () => {
     const dir = seed();
     try {
       const expired = await jwt({ sub: "user:alice", policies: ["admin"] }, JWT_SECRET, "-1h");
       const pre = await jwt({ sub: "user:alice", purpose: "totp-pending" });
       const disabled = await jwt({ sub: "user:gone", policies: ["admin"] });
-      for (const t of [expired, pre, disabled]) {
+      const suspendedRole = await jwt({ sub: "approle:paused", role_id: "r-suspended", policies: ["admin"] });
+      const deletedRole = await jwt({ sub: "approle:ghost", role_id: "no-such-role", policies: ["admin"] });
+      for (const t of [expired, pre, disabled, suspendedRole, deletedRole]) {
         const r = await run(dir, { GATEHOUSE_TOKEN: t }, [getSecret]);
         expect(r.code).toBe(1);
         expect(r.stdout).toBe("");
@@ -108,7 +115,7 @@ describe("stdio MCP identity", () => {
   test("a valid JWT whose policy exists only in the database can use it", async () => {
     const dir = seed();
     try {
-      const t = await jwt({ sub: "approle:reader", role_id: "r1", policies: ["ui-made-reader"] });
+      const t = await jwt({ sub: "approle:reader", role_id: "r2", policies: ["ui-made-reader"] });
       const r = await run(dir, { GATEHOUSE_TOKEN: t }, [getSecret]);
       expect(r.code).toBe(0);
       expect(textOf(r.responses[0])).toContain("s3cret-value-123");
@@ -118,7 +125,7 @@ describe("stdio MCP identity", () => {
   test("stdout carries only JSON-RPC responses: audit and policy log lines go to stderr", async () => {
     const dir = seed();
     try {
-      const t = await jwt({ sub: "approle:reader", role_id: "r1", policies: ["ui-made-reader"] });
+      const t = await jwt({ sub: "approle:reader", role_id: "r2", policies: ["ui-made-reader"] });
       const r = await run(dir, { GATEHOUSE_TOKEN: t }, [getSecret, { ...getSecret, id: 2 }]);
       expect(r.responses.length).toBe(2);
       for (const res of r.responses) expect(res.jsonrpc).toBe("2.0");

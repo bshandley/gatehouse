@@ -9,6 +9,7 @@ import { proxyRouter } from "../src/api/proxy";
 import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { defaultAnyHost } from "./helpers/anyHost";
 
 describe("Proxy Router", () => {
   let db: Database;
@@ -25,7 +26,7 @@ describe("Proxy Router", () => {
     mkdirSync(configDir, { recursive: true });
 
     db = initDB(dir);
-    secrets = new SecretsEngine(db, Buffer.from("a".repeat(64), "hex"));
+    secrets = defaultAnyHost(new SecretsEngine(db, Buffer.from("a".repeat(64), "hex")));
     policies = new PolicyEngine(join(dir, "config"), db);
     audit = new AuditLog(db);
 
@@ -134,44 +135,50 @@ describe("Proxy Router", () => {
 
   // Policy enforcement tests
 
-  test("denies proxy when policy lacks proxy capability", async () => {
+  // Since 0.25.0 (BRA-168 review): a {{secret:...}} template naming a path
+  // the caller cannot proxy is literal text, exactly like one naming no
+  // secret. A 403 here revealed that the path existed. No value is ever
+  // substituted for it.
+  async function captureUpstream(run: () => Promise<Response>) {
+    const savedFetch = globalThis.fetch;
+    const sent: { url: string; headers: Headers; body: string | null }[] = [];
+    globalThis.fetch = (async (input: any, init?: any) => {
+      sent.push({ url: String(input), headers: new Headers(init?.headers), body: init?.body ? String(init.body) : null });
+      return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    try {
+      const res = await run();
+      return { res, sent };
+    } finally {
+      globalThis.fetch = savedFetch;
+    }
+  }
+
+  test("a template naming a secret without proxy capability, alone, is no reference (400)", async () => {
     const res = await app.request("/v1/proxy", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Test-Policies": JSON.stringify(["proxy-agent"]),
-      },
-      body: JSON.stringify({
-        url: "https://db.example.com",
-        method: "GET",
-        headers: {
-          Authorization: "{{secret:db/example}}",
-        },
-      }),
+      headers: { "Content-Type": "application/json", "X-Test-Policies": JSON.stringify(["proxy-agent"]) },
+      body: JSON.stringify({ url: "https://db.example.com", method: "GET", headers: { Authorization: "{{secret:db/example}}" } }),
     });
-    expect(res.status).toBe(403);
-    const body = await res.json();
-    expect(body.error).toContain("no proxy capability");
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain("No secret references found");
   });
 
-  test("denies proxy when policy doesn't match path at all", async () => {
-    // db/example is a real secret. The proxy-agent policy grants `read`
-    // on db/* but NOT `proxy`. Template-substituting it must fail policy.
-    const res = await app.request("/v1/proxy", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Test-Policies": JSON.stringify(["proxy-agent"]),
-      },
-      body: JSON.stringify({
-        url: "https://example.com",
-        method: "GET",
-        headers: {
-          Authorization: "{{secret:db/example}}",
-        },
-      }),
-    });
-    expect(res.status).toBe(403);
+  test("an existing secret without proxy capability answers like a missing one", async () => {
+    const send = (path: string) =>
+      app.request("/v1/proxy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Test-Policies": JSON.stringify(["proxy-agent"]) },
+        body: JSON.stringify({ url: "https://example.com", method: "GET", headers: { Authorization: `{{secret:${path}}}` } }),
+      });
+    const real = await send("db/example");
+    const missing = await send("db/does-not-exist");
+    expect(real.status).toBe(missing.status);
+    const a = await real.json();
+    const b = await missing.json();
+    delete a.request_id;
+    delete b.request_id;
+    expect(a).toEqual(b);
   });
 
   test("allows proxy with admin policy", async () => {
@@ -282,8 +289,8 @@ describe("Proxy Router", () => {
     expect(res.status).not.toBe(403);
   });
 
-  test("allows any domain when no allowed_domains metadata", async () => {
-    // anthropic key has no domain restriction
+  test("allows any domain when allowed_domains is * (fixture default)", async () => {
+    // The fixture secret has allowed_domains "*" (test/helpers/anyHost.ts).
     const res = await app.request("/v1/proxy", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -323,17 +330,11 @@ describe("Proxy Router", () => {
     expect(logs[0].action).toBe("proxy.forward");
   });
 
-  test("logs policy denial to audit log", async () => {
+  test("logs policy denial to audit log (explicit reference without proxy)", async () => {
     await app.request("/v1/proxy", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        url: "https://example.com",
-        method: "GET",
-        headers: {
-          Authorization: "{{secret:db/example}}",
-        },
-      }),
+      body: JSON.stringify({ url: "https://example.com", method: "GET", inject: { Authorization: "db/example" } }),
     });
 
     const logs = audit.query({ action: "proxy.forward" });
@@ -725,24 +726,25 @@ describe("Proxy Router", () => {
     expect(res.status).not.toBe(403);
   });
 
-  test("literal {{secret:...}} pointing at a real secret without proxy policy still 403", async () => {
-    // db/example exists and the proxy-agent policy grants `read` on it but
-    // NOT `proxy`. Including {{secret:db/example}} in body must still be
-    // denied -- the literal-passthrough fix only applies to UNRESOLVED paths.
-    const res = await app.request("/v1/proxy", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+  test("literal {{secret:...}} pointing at a real secret without proxy policy is sent as text, never the value", async () => {
+    // db/example exists; the proxy-agent policy grants `read` on it but not
+    // `proxy`. The placeholder must reach the upstream unsubstituted.
+    const { res, sent } = await captureUpstream(() =>
+      app.request("/v1/proxy", {
         method: "POST",
-        url: "https://api.openai.com/v1/models",
-        auto_inject: ["api-keys/example"],
-        body: 'Trying to exfiltrate {{secret:db/example}}',
-        timeout: 500,
-      }),
-    });
-    expect(res.status).toBe(403);
-    const body = await res.json();
-    expect(body.error).toContain("db/example");
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          method: "POST",
+          url: "https://api.openai.com/v1/models",
+          auto_inject: ["api-keys/example"],
+          body: "Trying to exfiltrate {{secret:db/example}}",
+        }),
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].body).toContain("{{secret:db/example}}");
+    expect(sent[0].body).not.toContain(secrets.get("db/example")!);
   });
 
   test("explicit auto_inject of a non-existent path still 404 (no silent passthrough)", async () => {

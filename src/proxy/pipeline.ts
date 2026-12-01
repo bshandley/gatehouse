@@ -3,8 +3,8 @@
  * injected (REST /v1/proxy, the MCP gatehouse_proxy tool, passthrough) runs
  * its controls through here so there is exactly one copy of them:
  *
- *   authorizeProxyCall: policy, rate-limit and approval gates, secret
- *     resolution, allowed_domains, allowed_path_prefixes, private-network
+ *   authorizeProxyCall: policy, allowed_placements, rate-limit and approval
+ *     gates, secret resolution, allowed_domains, allowed_path_prefixes, private-network
  *     policy, protocol check. Writes the denial audit rows.
  *   recordProxyCall: counts an attempted upstream call against rate limits.
  *   recordProxyOutcome: writes the success or failure audit row and records
@@ -26,6 +26,8 @@ import { enforceProxyGates, type GatesBlocked } from "../api/proxyGates";
 import { isPrivateHost, pathMatchesAnyPrefix } from "../security/ssrf";
 import { splitList } from "../ui/list-validate.js";
 import { hostAllowed } from "../security/domainAllowlist";
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 
 export interface ProxyDeps {
   secrets: SecretsEngine;
@@ -35,6 +37,27 @@ export interface ProxyDeps {
   rateLimiter?: RateLimiter;
   leases?: LeaseManager;
   patterns?: PatternEngine;
+  /**
+   * Resolves a hostname to its addresses for the private-network check.
+   * Defaults to the system resolver; tests inject a fake.
+   */
+  resolveHost?: (hostname: string) => Promise<string[]>;
+}
+
+async function systemResolve(hostname: string): Promise<string[]> {
+  const addrs = await lookup(hostname, { all: true, verbatim: true });
+  return addrs.map((a) => a.address);
+}
+
+let defaultResolve: (hostname: string) => Promise<string[]> = systemResolve;
+
+/**
+ * Test hook: replaces the resolver used when ProxyDeps.resolveHost is not
+ * given (the REST, MCP and passthrough surfaces). The test preload sets one
+ * that needs no network. Pass undefined to restore the system resolver.
+ */
+export function _setDefaultResolverForTests(fn?: (hostname: string) => Promise<string[]>): void {
+  defaultResolve = fn ?? systemResolve;
 }
 
 export interface ProxyCall {
@@ -47,16 +70,32 @@ export interface ProxyCall {
   /** Upstream URL given the secrets resolved so far. */
   resolveUrl: (resolved: Map<string, string>) => string;
   auditAction: "proxy.forward" | "proxy.forward.mcp";
+  /**
+   * Where each secret is injected in this call. Checked against the secret's
+   * allowed_placements. A secret that restricts placements is refused when
+   * the call does not declare where it goes.
+   */
+  placements?: Record<string, Placement[]>;
+  /**
+   * True when the upstream host is fixed by operator config the caller cannot
+   * change (a passthrough alias's upstream_url). Such a call does not need
+   * allowed_domains; every other call does (BRA-165).
+   */
+  hostFixedByOperator?: boolean;
   /** Merged into the metadata of every audit row this call writes. */
   auditExtra?: Record<string, string>;
 }
 
+export type Placement = "header" | "url" | "body";
+
 export type ProxyDenial =
   | { code: "policy_denied"; path: string }
+  | { code: "placement_blocked"; path: string; placement: Placement | "undeclared" }
   | { code: "gate_blocked"; gate: GatesBlocked }
   | { code: "gates_unavailable"; path: string }
   | { code: "secret_not_found"; path: string }
   | { code: "domain_blocked"; path: string; hostname: string }
+  | { code: "domain_unset"; path: string }
   | { code: "path_prefix_blocked"; path: string; resolvedPath: string }
   | { code: "ssrf_blocked"; reason: string }
   | { code: "bad_protocol"; protocol: string }
@@ -130,6 +169,65 @@ export function checkPrivateNetworkPolicy(
   };
 }
 
+/**
+ * Whether the private-network block applies to this call: a secret with
+ * allow_private=false forces it; otherwise it applies when private proxying
+ * is off globally and no secret sets allow_private=true. Mirrors
+ * checkPrivateNetworkPolicy.
+ */
+function privateBlockApplies(
+  secretPaths: string[],
+  getMeta: (path: string) => { metadata?: Record<string, string> } | null
+): boolean {
+  if (secretPaths.some((p) => getMeta(p)?.metadata?.allow_private === "false")) return true;
+  if (secretPaths.some((p) => getMeta(p)?.metadata?.allow_private === "true")) return false;
+  return !allowPrivateGlobally();
+}
+
+/** A lookup slower than this is treated as a failed lookup (refused). */
+export const DNS_TIMEOUT_MS = 5_000;
+
+/**
+ * DNS half of the SSRF check. Only runs when the block applies and the host
+ * is a name, not an IP literal (literals are judged by isPrivateHost). Any
+ * private address, or a failed lookup, refuses the call.
+ *
+ * Residual risk: fetch performs its own lookup afterwards. Bun's DNS cache
+ * makes that usually the same answer, but a rebinding attacker with a very
+ * short TTL could still race it. The connection is not pinned.
+ */
+export async function checkResolvedAddresses(
+  hostname: string,
+  secretPaths: string[],
+  getMeta: (path: string) => { metadata?: Record<string, string> } | null,
+  resolve: (hostname: string) => Promise<string[]>
+): Promise<{ allowed: true } | { allowed: false; reason: string }> {
+  if (!privateBlockApplies(secretPaths, getMeta)) return { allowed: true };
+  const bare = hostname.replace(/^\[|\]$/g, "");
+  if (isIP(bare) !== 0) return { allowed: true };
+  let addrs: string[];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    addrs = await Promise.race([
+      resolve(bare),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("DNS lookup timed out")), DNS_TIMEOUT_MS);
+      }),
+    ]);
+  } catch {
+    return { allowed: false, reason: `Could not resolve ${hostname}; private network proxying is blocked, so unresolvable hosts are refused.` };
+  } finally {
+    clearTimeout(timer);
+  }
+  if (addrs.length === 0) {
+    return { allowed: false, reason: `Could not resolve ${hostname}; private network proxying is blocked, so unresolvable hosts are refused.` };
+  }
+  if (addrs.some((a) => isPrivateHost(a))) {
+    return { allowed: false, reason: `${hostname} resolves to a private address, and private network proxying is blocked for this secret.` };
+  }
+  return { allowed: true };
+}
+
 /** Pathname of the caller-written URL, or "" when it does not parse. */
 function auditTargetPath(call: ProxyCall): string {
   try { return new URL(call.auditUrl).pathname; } catch { return ""; }
@@ -152,7 +250,7 @@ function deny(denial: ProxyDenial): ProxyAuthorization {
   return { ok: false, denial };
 }
 
-export function authorizeProxyCall(deps: ProxyDeps, call: ProxyCall): ProxyAuthorization {
+export async function authorizeProxyCall(deps: ProxyDeps, call: ProxyCall): Promise<ProxyAuthorization> {
   const { secrets, policies, audit } = deps;
   const { auth, sourceIp, secretPaths } = call;
   const targetPath = auditTargetPath(call);
@@ -169,6 +267,35 @@ export function authorizeProxyCall(deps: ProxyDeps, call: ProxyCall): ProxyAutho
         success: false,
       });
       return deny({ code: "policy_denied", path });
+    }
+  }
+
+  // 1b. Placement: a secret restricted by allowed_placements may only be
+  // injected where the metadata says (BRA-164). Checked before any value is
+  // resolved, gates are counted, or anything is sent.
+  for (const path of secretPaths) {
+    const raw = secrets.getMeta(path)?.metadata?.allowed_placements;
+    if (!raw) continue;
+    const allowed = new Set(splitList(raw));
+    if (allowed.size === 0) continue;
+    const used = call.placements?.[path];
+    const bad: Placement | "undeclared" | undefined = used ? used.find((p) => !allowed.has(p)) : "undeclared";
+    if (bad) {
+      audit.log({
+        identity: auth.identity,
+        action: call.auditAction,
+        path,
+        source_ip: sourceIp,
+        metadata: withExtra(call, {
+          target_url: call.auditUrl,
+          target_path: targetPath,
+          reason: "placement_blocked",
+          placement: bad,
+          allowed_placements: raw,
+        }),
+        success: false,
+      });
+      return deny({ code: "placement_blocked", path, placement: bad });
     }
   }
 
@@ -222,8 +349,22 @@ export function authorizeProxyCall(deps: ProxyDeps, call: ProxyCall): ProxyAutho
     try { parsedResolvedUrl = new URL(resolvedUrl); } catch { /* invalid URL caught below */ }
 
     const meta = secrets.getMeta(path);
+    const domainList: string[] = meta?.metadata?.allowed_domains ? splitList(meta.metadata.allowed_domains) : [];
+    // Fail closed: a secret with no allowed_domains is not proxyable. "*"
+    // opts into any host explicitly (BRA-165).
+    if (domainList.length === 0 && !call.hostFixedByOperator) {
+      audit.log({
+        identity: auth.identity,
+        action: call.auditAction,
+        path,
+        source_ip: sourceIp,
+        metadata: withExtra(call, { target_url: call.auditUrl, target_path: targetPath, reason: "domain_unset" }),
+        success: false,
+      });
+      return deny({ code: "domain_unset", path });
+    }
     if (meta?.metadata?.allowed_domains) {
-      const domains: string[] = splitList(meta.metadata.allowed_domains);
+      const domains: string[] = domainList;
       if (domains.length > 0) {
         const { allowed, hostname } = hostAllowed(resolvedUrl, domains);
         if (!allowed) {
@@ -278,7 +419,13 @@ export function authorizeProxyCall(deps: ProxyDeps, call: ProxyCall): ProxyAutho
   } catch {
     return deny({ code: "invalid_url" });
   }
-  const ssrf = checkPrivateNetworkPolicy(parsedUpstream.hostname, secretPaths, (p) => secrets.getMeta(p));
+  let ssrf = checkPrivateNetworkPolicy(parsedUpstream.hostname, secretPaths, (p) => secrets.getMeta(p));
+  if (ssrf.allowed) {
+    // The literal hostname passed. When the private-network block applies,
+    // a DNS name is resolved and every address checked, so a public name
+    // that points at a private address is refused too (BRA-36).
+    ssrf = await checkResolvedAddresses(parsedUpstream.hostname, secretPaths, (p) => secrets.getMeta(p), deps.resolveHost ?? defaultResolve);
+  }
   if (!ssrf.allowed) {
     audit.log({
       identity: auth.identity,

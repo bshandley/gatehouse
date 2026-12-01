@@ -28,16 +28,12 @@ export function safeEqual(a: string, b: string): boolean {
  *
  * Sets c.set("auth", AuthContext) for downstream handlers.
  *
- * When `db` is provided, user JWTs (sub starts with "user:") are
- * re-checked against the users table on EVERY request: if the row is
- * missing or `enabled = 0`, the JWT is rejected. This means disabling
- * or deleting a user takes effect immediately, not at the end of the
- * 24h JWT TTL. AppRole JWT validity is unaffected here (suspension is
- * enforced at /refresh and at login; per-request DB hits for AppRoles
- * would add latency to the agent hot path without a comparable revocation
- * win, since AppRoles are revoked by deleting the role - which evicts
- * future logins - and operators can rotate the secret_id via /v1/rotate
- * to invalidate any in-flight JWTs at next refresh).
+ * When `db` is provided, every JWT is re-checked on EVERY request: a user
+ * JWT against the users table (missing or `enabled = 0` is rejected), an
+ * AppRole JWT against app_roles (missing, suspended, or a stale token
+ * generation is rejected). Disabling a user, and suspending, deleting or
+ * rotating the secret_id of an AppRole, take effect immediately rather than
+ * at the end of the 24h JWT TTL. See createBearerVerifier.
  */
 export function authMiddleware(config: GatehouseConfig, db?: Database) {
   const verify = createBearerVerifier(config, db);

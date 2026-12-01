@@ -1,9 +1,9 @@
+import { createAdminCheck } from "../auth/requireAdmin";
 import { Hono } from "hono";
-import { SignJWT, jwtVerify } from "jose";
+import { signApproleJwt } from "../auth/approleJwt";
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import type { GatehouseConfig } from "../config";
-import { safeEqual } from "../auth/middleware";
 import { ipMatchesAllowlist } from "../auth/cidr";
 import type { AuditLog } from "../audit/logger";
 import type { PolicyEngine } from "../policy/engine";
@@ -144,24 +144,9 @@ export function onboardRouter(
     });
 
   /** Returns { ok, identity } for admin-only routes. */
+  const adminCheck = createAdminCheck(config, db);
   async function requireAdminIdentity(c: any): Promise<{ ok: boolean; identity: string }> {
-    const authHeader = c.req.header("Authorization");
-    if (!authHeader?.startsWith("Bearer ")) return { ok: false, identity: "" };
-    const token = authHeader.slice(7);
-
-    const rootToken = process.env.GATEHOUSE_ROOT_TOKEN;
-    if (rootToken && token.length === rootToken.length && safeEqual(token, rootToken)) {
-      return { ok: true, identity: "root" };
-    }
-    try {
-      const { payload } = await jwtVerify(token, secret, { issuer: "gatehouse" });
-      if (payload.purpose === "totp-pending") return { ok: false, identity: "" };
-      const policiesList = (payload.policies as string[]) || [];
-      if (!policiesList.includes("admin")) return { ok: false, identity: "" };
-      return { ok: true, identity: (payload.sub as string) || "admin" };
-    } catch {
-      return { ok: false, identity: "" };
-    }
+    return adminCheck(c);
   }
 
   // POST /v1/onboard - create a one-time onboarding link (admin)
@@ -464,7 +449,7 @@ export function onboardRouter(
         )
         .run(ip, tokenHash);
       if (result.changes !== 1) return false;
-      db.query("UPDATE app_roles SET secret_hash = ?, last_used = datetime('now') WHERE role_id = ?")
+      db.query("UPDATE app_roles SET secret_hash = ?, token_gen = token_gen + 1, last_used = datetime('now') WHERE role_id = ?")
         .run(newSecretHash, row.role_id);
       return true;
     })();
@@ -477,17 +462,15 @@ export function onboardRouter(
     }
 
     const policyList: string[] = JSON.parse(row.policies || "[]");
-    const jwt = await new SignJWT({
-      sub: `approle:${row.display_name}`,
+    // The exchange just bumped the generation; sign with the current one.
+    const gen = db.query("SELECT token_gen FROM app_roles WHERE role_id = ?").get(row.role_id) as { token_gen: number } | null;
+    const jwt = await signApproleJwt(secret, {
       role_id: row.role_id,
+      display_name: row.display_name,
       policies: policyList,
-      ip_allowlist: allowlist.length > 0 ? allowlist : undefined,
-    })
-      .setProtectedHeader({ alg: "HS256" })
-      .setIssuer("gatehouse")
-      .setIssuedAt()
-      .setExpirationTime("24h")
-      .sign(secret);
+      ip_allowlist: allowlist,
+      token_gen: gen?.token_gen ?? 0,
+    });
 
     audit.log({
       identity: `approle:${row.display_name}`,

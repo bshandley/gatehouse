@@ -1,11 +1,10 @@
+import { createAdminCheck } from "../auth/requireAdmin";
 import { Hono } from "hono";
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import type { GatehouseConfig } from "../config";
-import { safeEqual } from "../auth/middleware";
 import { ipMatchesAllowlist } from "../auth/cidr";
 import type { AuditLog } from "../audit/logger";
-import { jwtVerify } from "jose";
 
 /**
  * Rotate flow: operator generates a one-shot link that swaps the
@@ -169,26 +168,10 @@ export function rotateRouter(
   config: GatehouseConfig
 ) {
   const router = new Hono();
-  const secret = new TextEncoder().encode(config.jwtSecret);
 
+  const adminCheck = createAdminCheck(config, db);
   async function requireAdminIdentity(c: any): Promise<{ ok: boolean; identity: string }> {
-    const authHeader = c.req.header("Authorization");
-    if (!authHeader?.startsWith("Bearer ")) return { ok: false, identity: "" };
-    const token = authHeader.slice(7);
-
-    const rootToken = process.env.GATEHOUSE_ROOT_TOKEN;
-    if (rootToken && token.length === rootToken.length && safeEqual(token, rootToken)) {
-      return { ok: true, identity: "root" };
-    }
-    try {
-      const { payload } = await jwtVerify(token, secret, { issuer: "gatehouse" });
-      if (payload.purpose === "totp-pending") return { ok: false, identity: "" };
-      const policiesList = (payload.policies as string[]) || [];
-      if (!policiesList.includes("admin")) return { ok: false, identity: "" };
-      return { ok: true, identity: (payload.sub as string) || "admin" };
-    } catch {
-      return { ok: false, identity: "" };
-    }
+    return adminCheck(c);
   }
 
   // POST /v1/rotate - create a one-shot rotate link (admin)
@@ -383,7 +366,7 @@ export function rotateRouter(
         )
         .run(ip, tokenHash);
       if (result.changes !== 1) return false;
-      db.query("UPDATE app_roles SET secret_hash = ?, last_used = datetime('now') WHERE role_id = ?")
+      db.query("UPDATE app_roles SET secret_hash = ?, token_gen = token_gen + 1, last_used = datetime('now') WHERE role_id = ?")
         .run(newSecretHash, row.role_id);
       return true;
     })();

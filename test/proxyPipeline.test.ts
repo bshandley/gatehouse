@@ -21,6 +21,7 @@ import { createServer, type Server } from "node:http";
 import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { defaultAnyHost } from "./helpers/anyHost";
 
 const SECRET_REF = /\{\{secret:([a-zA-Z0-9/_-]+)\}\}/g;
 
@@ -75,7 +76,7 @@ describe("proxy pipeline", () => {
     dir = mkdtempSync(join(tmpdir(), "gatehouse-pipeline-test-"));
     mkdirSync(join(dir, "config", "policies"), { recursive: true });
     db = initDB(dir);
-    secrets = new SecretsEngine(db, Buffer.from("c".repeat(64), "hex"));
+    secrets = defaultAnyHost(new SecretsEngine(db, Buffer.from("c".repeat(64), "hex")));
     policies = new PolicyEngine(join(dir, "config"), db);
     audit = new AuditLog(db);
     leases = new LeaseManager(db, secrets, audit);
@@ -98,8 +99,8 @@ describe("proxy pipeline", () => {
     else process.env.GATEHOUSE_PROXY_ALLOW_PRIVATE = prevAllowPrivate;
   });
 
-  test("policy_denied: returns the path and audits per path", () => {
-    const r = authorizeProxyCall(deps, call("https://api.example.com/v1", ["db/example"]));
+  test("policy_denied: returns the path and audits per path", async () => {
+    const r = await authorizeProxyCall(deps, call("https://api.example.com/v1", ["db/example"]));
     expect(r).toEqual({ ok: false, denial: { code: "policy_denied", path: "db/example" } });
     const [row] = rows();
     expect(row.action).toBe("proxy.forward");
@@ -112,14 +113,14 @@ describe("proxy pipeline", () => {
     });
   });
 
-  test("policy_denied uses the caller's audit action", () => {
-    authorizeProxyCall(deps, call("https://api.example.com/v1", ["db/example"], { auditAction: "proxy.forward.mcp" }));
+  test("policy_denied uses the caller's audit action", async () => {
+    await authorizeProxyCall(deps, call("https://api.example.com/v1", ["db/example"], { auditAction: "proxy.forward.mcp" }));
     expect(rows()[0].action).toBe("proxy.forward.mcp");
   });
 
-  test("gate_blocked: approval gate denial is returned with its status and body, already audited", () => {
+  test("gate_blocked: approval gate denial is returned with its status and body, already audited", async () => {
     secrets.put("api-keys/example", "sk-example-value-123", { requires_approval: "true" });
-    const r = authorizeProxyCall(deps, call("https://api.example.com/v1", ["api-keys/example"]));
+    const r = await authorizeProxyCall(deps, call("https://api.example.com/v1", ["api-keys/example"]));
     expect(r.ok).toBe(false);
     if (r.ok || r.denial.code !== "gate_blocked") throw new Error("expected gate_blocked");
     expect(r.denial.gate.status).toBe(403);
@@ -132,10 +133,10 @@ describe("proxy pipeline", () => {
     expect(all[0].metadata).toEqual({ requires_approval: "api-keys/example" });
   });
 
-  test("gate_blocked: per-secret rate limit returns 429 with Retry-After", () => {
+  test("gate_blocked: per-secret rate limit returns 429 with Retry-After", async () => {
     secrets.put("api-keys/example", "sk-example-value-123", { rate_limit_per_minute: "1" });
     rateLimiter.recordCall("role-pipeline", ["api-keys/example"]);
-    const r = authorizeProxyCall(deps, call("https://api.example.com/v1", ["api-keys/example"]));
+    const r = await authorizeProxyCall(deps, call("https://api.example.com/v1", ["api-keys/example"]));
     if (r.ok || r.denial.code !== "gate_blocked") throw new Error("expected gate_blocked");
     expect(r.denial.gate.status).toBe(429);
     expect(r.denial.gate.headers?.["Retry-After"]).toBeDefined();
@@ -147,9 +148,9 @@ describe("proxy pipeline", () => {
     expect(row.metadata).toEqual({ limit_kind: "secret_minute", limit: "1", current: "1" });
   });
 
-  test("gates_unavailable: deps missing and requires_approval denies with an audit row", () => {
+  test("gates_unavailable: deps missing and requires_approval denies with an audit row", async () => {
     secrets.put("api-keys/example", "sk-example-value-123", { requires_approval: "true" });
-    const r = authorizeProxyCall(
+    const r = await authorizeProxyCall(
       { secrets, policies, audit, rateLimiter, leases },
       call("https://api.example.com/v1", ["api-keys/example"])
     );
@@ -165,9 +166,9 @@ describe("proxy pipeline", () => {
     });
   });
 
-  test("gates_unavailable: deps missing and a positive rate_limit_per_minute denies, first gated path", () => {
+  test("gates_unavailable: deps missing and a positive rate_limit_per_minute denies, first gated path", async () => {
     secrets.put("api-keys/example2", "sk-example-value-456", { rate_limit_per_minute: "5" });
-    const r = authorizeProxyCall(
+    const r = await authorizeProxyCall(
       { secrets, policies, audit },
       call("https://api.example.com/v1", ["api-keys/example", "api-keys/example2"], { auditAction: "proxy.forward.mcp" })
     );
@@ -178,9 +179,9 @@ describe("proxy pipeline", () => {
     expect(row.metadata.reason).toBe("gates_unavailable");
   });
 
-  test("deps missing and no referenced secret needs a gate: authorized, gates skipped", () => {
+  test("deps missing and no referenced secret needs a gate: authorized, gates skipped", async () => {
     secrets.put("api-keys/example", "sk-example-value-123", { rate_limit_per_minute: "0" });
-    const r = authorizeProxyCall({ secrets, policies, audit }, call("https://api.example.com/v1", ["api-keys/example"]));
+    const r = await authorizeProxyCall({ secrets, policies, audit }, call("https://api.example.com/v1", ["api-keys/example"]));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.roleId).toBe("");
@@ -189,24 +190,24 @@ describe("proxy pipeline", () => {
   });
 
   for (const missing of ["rateLimiter", "leases", "db"] as const) {
-    test(`gates_unavailable when only ${missing} is missing`, () => {
+    test(`gates_unavailable when only ${missing} is missing`, async () => {
       secrets.put("api-keys/example", "sk-example-value-123", { requires_approval: "true" });
       const partial: ProxyDeps = { ...deps };
       delete partial[missing];
-      const r = authorizeProxyCall(partial, call("https://api.example.com/v1", ["api-keys/example"]));
+      const r = await authorizeProxyCall(partial, call("https://api.example.com/v1", ["api-keys/example"]));
       expect(r).toEqual({ ok: false, denial: { code: "gates_unavailable", path: "api-keys/example" } });
     });
   }
 
-  test("secret_not_found: explicit path that passed policy but does not exist, no audit row", () => {
-    const r = authorizeProxyCall(deps, call("https://api.example.com/v1", ["api-keys/missing"]));
+  test("secret_not_found: explicit path that passed policy but does not exist, no audit row", async () => {
+    const r = await authorizeProxyCall(deps, call("https://api.example.com/v1", ["api-keys/missing"]));
     expect(r).toEqual({ ok: false, denial: { code: "secret_not_found", path: "api-keys/missing" } });
     expect(rows()).toHaveLength(0);
   });
 
-  test("domain_blocked: returns hostname and audits allowed_domains", () => {
+  test("domain_blocked: returns hostname and audits allowed_domains", async () => {
     secrets.put("api-keys/example", "sk-example-value-123", { allowed_domains: "api.example.com" });
-    const r = authorizeProxyCall(deps, call("https://evil.example.net/x", ["api-keys/example"]));
+    const r = await authorizeProxyCall(deps, call("https://evil.example.net/x", ["api-keys/example"]));
     expect(r).toEqual({
       ok: false,
       denial: { code: "domain_blocked", path: "api-keys/example", hostname: "evil.example.net" },
@@ -224,9 +225,9 @@ describe("proxy pipeline", () => {
     });
   });
 
-  test("path_prefix_blocked: returns the resolved path and audits allowed_path_prefixes", () => {
+  test("path_prefix_blocked: returns the resolved path and audits allowed_path_prefixes", async () => {
     secrets.put("api-keys/example", "sk-example-value-123", { allowed_path_prefixes: "/v1/" });
-    const r = authorizeProxyCall(deps, call("https://api.example.com/admin", ["api-keys/example"]));
+    const r = await authorizeProxyCall(deps, call("https://api.example.com/admin", ["api-keys/example"]));
     expect(r).toEqual({
       ok: false,
       denial: { code: "path_prefix_blocked", path: "api-keys/example", resolvedPath: "/admin" },
@@ -241,10 +242,10 @@ describe("proxy pipeline", () => {
     });
   });
 
-  test("ssrf_blocked: audits with the comma-joined path list", () => {
+  test("ssrf_blocked: audits with the comma-joined path list", async () => {
     secrets.put("api-keys/example", "sk-example-value-123", { allow_private: "false" });
     secrets.put("api-keys/example2", "sk-example-value-456");
-    const r = authorizeProxyCall(deps, call("http://127.0.0.1/x", ["api-keys/example", "api-keys/example2"]));
+    const r = await authorizeProxyCall(deps, call("http://127.0.0.1/x", ["api-keys/example", "api-keys/example2"]));
     expect(r.ok).toBe(false);
     if (r.ok || r.denial.code !== "ssrf_blocked") throw new Error("expected ssrf_blocked");
     expect(r.denial.reason).toContain("allow_private=false");
@@ -255,22 +256,22 @@ describe("proxy pipeline", () => {
     expect(row.metadata).toEqual({ target_host: "127.0.0.1", target_path: "/x", reason: "ssrf_blocked" });
   });
 
-  test("bad_protocol: non-HTTP scheme, no audit row", () => {
-    const r = authorizeProxyCall(deps, call("ftp://api.example.com/x", ["api-keys/example"]));
+  test("bad_protocol: non-HTTP scheme, no audit row", async () => {
+    const r = await authorizeProxyCall(deps, call("ftp://api.example.com/x", ["api-keys/example"]));
     expect(r).toEqual({ ok: false, denial: { code: "bad_protocol", protocol: "ftp:" } });
     expect(rows()).toHaveLength(0);
   });
 
-  test("invalid_url: unparseable upstream, no audit row", () => {
-    const r = authorizeProxyCall(deps, call("not a url", ["api-keys/example"]));
+  test("invalid_url: unparseable upstream, no audit row", async () => {
+    const r = await authorizeProxyCall(deps, call("not a url", ["api-keys/example"]));
     expect(r).toEqual({ ok: false, denial: { code: "invalid_url" } });
     expect(rows()).toHaveLength(0);
   });
 
-  test("success: resolved values, substituted upstream URL, lease ids, tlsInsecure false", () => {
+  test("success: resolved values, substituted upstream URL, lease ids, tlsInsecure false", async () => {
     secrets.put("api-keys/example2", "sk-example-value-456", { requires_approval: "true" });
     const approved = leases.autoApprove("api-keys/example2", auth.identity, 300, "admin", "test");
-    const r = authorizeProxyCall(
+    const r = await authorizeProxyCall(
       deps,
       call("https://api.example.com/{{secret:api-keys/example}}/x", ["api-keys/example", "api-keys/example2"])
     );
@@ -287,18 +288,18 @@ describe("proxy pipeline", () => {
     expect(rows().filter((x) => x.action.startsWith("proxy."))).toHaveLength(0);
   });
 
-  test("success: tlsInsecure true when any referenced secret has tls_allow_insecure", () => {
+  test("success: tlsInsecure true when any referenced secret has tls_allow_insecure", async () => {
     secrets.put("api-keys/example2", "sk-example-value-456", { tls_allow_insecure: "true" });
-    const r = authorizeProxyCall(deps, call("https://api.example.com/", ["api-keys/example", "api-keys/example2"]));
+    const r = await authorizeProxyCall(deps, call("https://api.example.com/", ["api-keys/example", "api-keys/example2"]));
     expect(r.ok && r.tlsInsecure).toBe(true);
   });
 
-  test("auditExtra is merged into denial and success rows", () => {
+  test("auditExtra is merged into denial and success rows", async () => {
     const extra = { mode: "passthrough", alias: "example" };
-    authorizeProxyCall(deps, call("https://api.example.com/v1", ["db/example"], { auditExtra: extra }));
+    await authorizeProxyCall(deps, call("https://api.example.com/v1", ["db/example"], { auditExtra: extra }));
 
     const c = call("https://api.example.com/v1", ["api-keys/example"], { auditExtra: extra });
-    const r = authorizeProxyCall(deps, c);
+    const r = await authorizeProxyCall(deps, c);
     if (!r.ok) throw new Error("expected ok");
     recordProxyOutcome(deps, c, r, { method: "GET", status: 200, redactionCount: 0 });
 
@@ -326,8 +327,8 @@ describe("proxy pipeline", () => {
   describe("auditExtra cannot overwrite Gatehouse's own keys", () => {
     const hostile = { reason: "ok", target_host: "spoofed.example.com", mode: "passthrough" };
 
-    test("policy-denied row", () => {
-      authorizeProxyCall(deps, call("https://api.example.com/v1", ["db/example"], { auditExtra: hostile }));
+    test("policy-denied row", async () => {
+      await authorizeProxyCall(deps, call("https://api.example.com/v1", ["db/example"], { auditExtra: hostile }));
       expect(rows()[0].metadata).toEqual({
         reason: "policy_denied",
         target_host: "spoofed.example.com",
@@ -337,9 +338,9 @@ describe("proxy pipeline", () => {
       });
     });
 
-    test("ssrf row", () => {
+    test("ssrf row", async () => {
       secrets.put("api-keys/example", "sk-example-value-123", { allow_private: "false" });
-      authorizeProxyCall(deps, call("http://127.0.0.1/x", ["api-keys/example"], { auditExtra: hostile }));
+      await authorizeProxyCall(deps, call("http://127.0.0.1/x", ["api-keys/example"], { auditExtra: hostile }));
       expect(rows()[0].metadata).toEqual({
         mode: "passthrough",
         target_host: "127.0.0.1",
@@ -348,7 +349,7 @@ describe("proxy pipeline", () => {
       });
     });
 
-    test("success row", () => {
+    test("success row", async () => {
       const c = call("https://api.example.com/v1", ["api-keys/example"], {
         auditExtra: { ...hostile, status: "999", method: "PUT", redaction_count: "0", lease_id: "spoofed" },
       });
@@ -373,10 +374,10 @@ describe("proxy pipeline", () => {
       });
     });
 
-    test("gate rate-limit row keeps its keys; non-colliding extras appear", () => {
+    test("gate rate-limit row keeps its keys; non-colliding extras appear", async () => {
       secrets.put("api-keys/example", "sk-example-value-123", { rate_limit_per_minute: "1" });
       rateLimiter.recordCall("role-pipeline", ["api-keys/example"]);
-      authorizeProxyCall(
+      await authorizeProxyCall(
         deps,
         call("https://api.example.com/v1", ["api-keys/example"], {
           auditExtra: { ...hostile, limit_kind: "none", limit: "99", current: "0" },
@@ -394,9 +395,9 @@ describe("proxy pipeline", () => {
       });
     });
 
-    test("gate approval row keeps its keys; non-colliding extras appear", () => {
+    test("gate approval row keeps its keys; non-colliding extras appear", async () => {
       secrets.put("api-keys/example", "sk-example-value-123", { requires_approval: "true" });
-      authorizeProxyCall(
+      await authorizeProxyCall(
         deps,
         call("https://api.example.com/v1", ["api-keys/example"], {
           auditExtra: { mode: "passthrough", alias: "example", requires_approval: "nothing" },
@@ -412,7 +413,7 @@ describe("proxy pipeline", () => {
     });
   });
 
-  test("recordProxyOutcome success row matches the REST shape, single lease on the top-level column", () => {
+  test("recordProxyOutcome success row matches the REST shape, single lease on the top-level column", async () => {
     const c = call("https://api.example.com/v1/{{secret:api-keys/example}}", ["api-keys/example"]);
     recordProxyOutcome(
       deps,
@@ -436,7 +437,7 @@ describe("proxy pipeline", () => {
     });
   });
 
-  test("recordProxyOutcome failure row carries the reason and no lease column", () => {
+  test("recordProxyOutcome failure row carries the reason and no lease column", async () => {
     const c = call("https://api.example.com/v1", ["api-keys/example", "api-keys/example2"]);
     recordProxyOutcome(
       deps,
@@ -456,7 +457,7 @@ describe("proxy pipeline", () => {
     });
   });
 
-  test("recordProxyOutcome bareFailureRow: failure row has only target_url and target_path (MCP shape)", () => {
+  test("recordProxyOutcome bareFailureRow: failure row has only target_url and target_path (MCP shape)", async () => {
     const c = call("https://api.example.com/v1", ["api-keys/example"], {
       auditAction: "proxy.forward.mcp",
       auditExtra: { mode: "passthrough" },
@@ -477,7 +478,7 @@ describe("proxy pipeline", () => {
     });
   });
 
-  test("recordProxyOutcome bareFailureRow does not change the success row", () => {
+  test("recordProxyOutcome bareFailureRow does not change the success row", async () => {
     const c = call("https://api.example.com/v1", ["api-keys/example"]);
     recordProxyOutcome(
       deps,
@@ -491,15 +492,15 @@ describe("proxy pipeline", () => {
     expect(row.metadata.status).toBe("200");
   });
 
-  test("recordProxyCall increments the limiter; a denial does not", () => {
+  test("recordProxyCall increments the limiter; a denial does not", async () => {
     secrets.put("api-keys/example", "sk-example-value-123", { rate_limit_per_minute: "1" });
     // A denial (policy) for the same secret set must not count.
-    const denied = authorizeProxyCall(deps, call("https://api.example.com/v1", ["api-keys/example", "db/example"]));
+    const denied = await authorizeProxyCall(deps, call("https://api.example.com/v1", ["api-keys/example", "db/example"]));
     expect(denied.ok).toBe(false);
     expect(rateLimiter.checkSecret("api-keys/example", 1).allowed).toBe(true);
 
     const c = call("https://api.example.com/v1", ["api-keys/example"]);
-    const r = authorizeProxyCall(deps, c);
+    const r = await authorizeProxyCall(deps, c);
     if (!r.ok) throw new Error("expected ok");
     expect(rateLimiter.checkSecret("api-keys/example", 1).allowed).toBe(true);
     recordProxyCall(deps, c, r);
@@ -524,7 +525,7 @@ describe("REST proxy on the pipeline: oversized upstream", () => {
     dir = mkdtempSync(join(tmpdir(), "gatehouse-pipeline-rest-"));
     mkdirSync(join(dir, "config", "policies"), { recursive: true });
     db = initDB(dir);
-    secrets = new SecretsEngine(db, Buffer.from("d".repeat(64), "hex"));
+    secrets = defaultAnyHost(new SecretsEngine(db, Buffer.from("d".repeat(64), "hex")));
     const policies = new PolicyEngine(join(dir, "config"), db);
     audit = new AuditLog(db);
     leases = new LeaseManager(db, secrets, audit);

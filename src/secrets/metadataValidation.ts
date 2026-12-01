@@ -15,6 +15,7 @@ export const LIST_METADATA_KEYS: Record<string, string> = {
   allowed_domains: "host",
   allowed_path_prefixes: "pathPrefix",
   auto_approve_from_ip: "cidr",
+  allowed_placements: "placement",
 };
 
 export type MetadataValidation<T> = { ok: true; metadata: T } | { ok: false; error: string };

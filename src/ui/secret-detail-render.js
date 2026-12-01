@@ -29,7 +29,10 @@ export function postureChips(metadata) {
     chips.push({ label: "AUTH", value, variant: "neutral" });
   }
 
-  if (m.allowed_domains) {
+  if (m.allowed_domains && String(m.allowed_domains).split(",").some((d) => d.trim() === "*")) {
+    // "*" is an explicit opt-out of the host allowlist (BRA-165).
+    chips.push({ label: "SCOPE", value: "any host", variant: "warn" });
+  } else if (m.allowed_domains) {
     chips.push({ label: "SCOPE", value: m.allowed_domains, variant: "neutral" });
   } else if (m.auth_scheme && m.auth_scheme !== "none") {
     chips.push({ label: "SCOPE", value: "no allowed_domains", variant: "warn" });
@@ -37,6 +40,10 @@ export function postureChips(metadata) {
 
   if (m.allowed_path_prefixes) {
     chips.push({ label: "PATHS", value: m.allowed_path_prefixes, variant: "neutral" });
+  }
+
+  if (m.allowed_placements) {
+    chips.push({ label: "PLACE", value: m.allowed_placements, variant: "neutral" });
   }
 
   if (m.rate_limit_per_minute) {

@@ -223,18 +223,18 @@ export function secretsRouter(
       ({ caps }) => caps.includes("lease") || caps.includes("admin")
     );
 
-    // Only 403 if both sides had candidates but policy filtered everything out.
+    // Never distinguish "everything was filtered out" from "nothing matched":
+    // a 403 there let a caller walk prefixes to enumerate hidden paths
+    // (BRA-168). Every call is audited; candidates vs visible makes that
+    // kind of probing visible to the operator.
     const totalCandidates = allStatic.length + allDynamic.length;
     const totalVisible = staticResults.length + dynamicResults.length;
-    if (totalVisible === 0 && totalCandidates > 0) {
-      return c.json({ error: "Forbidden", request_id: c.get("requestId") }, 403);
-    }
-
     audit.log({
       identity: auth.identity,
       action: "secret.list",
       path: prefix || "*",
       source_ip: c.get("sourceIp"),
+      metadata: { candidates: String(totalCandidates), visible: String(totalVisible) },
     });
 
     const summary = patterns?.summaryByPath();

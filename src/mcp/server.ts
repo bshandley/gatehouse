@@ -19,6 +19,7 @@ import {
   recordProxyOutcome,
   type ProxyCall,
   type ProxyDeps,
+  type Placement,
 } from "../proxy/pipeline";
 import { getProxyLimits } from "../settings/proxyLimits";
 import { VERSION } from "../version";
@@ -629,29 +630,45 @@ export function createMCPHandler(
           const scan = (s: string) => [...s.matchAll(refPattern)].map(m => m[1]);
           const templateCandidates = new Set<string>();
           const explicit = new Set<string>();
-          scan(args.url).forEach(r => templateCandidates.add(r));
+          // Where each secret goes, for allowed_placements (BRA-164).
+          const placed: Record<string, Set<Placement>> = {};
+          const place = (p: string, where: Placement) => (placed[p] ??= new Set()).add(where);
+          scan(args.url).forEach(r => { templateCandidates.add(r); place(r, "url"); });
           if (args.headers) {
             for (const v of Object.values(args.headers as Record<string, string>)) {
-              scan(v).forEach(r => templateCandidates.add(r));
+              scan(v).forEach(r => { templateCandidates.add(r); place(r, "header"); });
             }
           }
           if (args.body) {
-            scan(typeof args.body === "string" ? args.body : JSON.stringify(args.body)).forEach(r => templateCandidates.add(r));
+            scan(typeof args.body === "string" ? args.body : JSON.stringify(args.body)).forEach(r => { templateCandidates.add(r); place(r, "body"); });
           }
           if (args.inject) {
             for (const secretPath of Object.values(args.inject as Record<string, string>)) {
               explicit.add(secretPath);
+              place(secretPath, "header");
             }
           }
           if (args.auto_inject) {
             for (const secretPath of (args.auto_inject as string[])) {
               explicit.add(secretPath);
+              place(secretPath, "header");
             }
           }
 
           // Drop template candidates whose secret doesn't exist; the literal
           // {{secret:...}} string is forwarded as-is in that case.
-          const liveTemplate = [...templateCandidates].filter(p => Boolean(secrets.get(p)));
+          // No proxy capability is treated like "does not exist", so the
+          // answer never reveals whether a hidden path exists (BRA-168).
+          const liveTemplate = [...templateCandidates].filter(
+            p => policies.check(auth.policies, p, "proxy") && Boolean(secrets.get(p))
+          );
+          // Operator-only signal for probing: the response stays the same.
+          for (const p of templateCandidates) {
+            if (!policies.check(auth.policies, p, "proxy")) {
+              audit.log({ identity: auth.identity, action: "proxy.forward.mcp", path: p, source_ip: sourceIp,
+                metadata: { target_url: args.url, reason: "template_ref_ignored" }, success: false });
+            }
+          }
           const refs = new Set<string>([...liveTemplate, ...explicit]);
 
           if (refs.size === 0) {
@@ -668,11 +685,12 @@ export function createMCPHandler(
             auth,
             sourceIp: sourceIp || "",
             secretPaths: [...refs],
+            placements: Object.fromEntries(Object.entries(placed).map(([k, v]) => [k, [...v]])),
             auditUrl: args.url,
             resolveUrl: (r) => args.url.replace(refPattern, (_: string, p: string) => r.get(p) ?? `{{secret:${p}}}`),
             auditAction: "proxy.forward.mcp",
           };
-          const authz = authorizeProxyCall(deps, call);
+          const authz = await authorizeProxyCall(deps, call);
           if (!authz.ok) {
             const d = authz.denial;
             switch (d.code) {
@@ -686,6 +704,14 @@ export function createMCPHandler(
                 return error(`Secret not found: "${d.path}"`);
               case "domain_blocked":
                 return error(`Domain ${d.hostname} not in allowed domains for secret "${d.path}"`);
+              case "domain_unset":
+                return error(`Secret "${d.path}" has no allowed_domains, so it cannot be proxied. Ask the operator to set allowed_domains (or "*" for any host).`);
+              case "placement_blocked":
+                return error(
+                  d.placement === "undeclared"
+                    ? `Secret "${d.path}" restricts allowed_placements`
+                    : `Secret "${d.path}" may not be placed in the ${d.placement} (allowed_placements)`
+                );
               case "path_prefix_blocked":
                 return error(`Path '${d.resolvedPath}' is not in allowed_path_prefixes for secret "${d.path}"`);
               case "ssrf_blocked":

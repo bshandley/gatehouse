@@ -15,6 +15,7 @@ import {
   recordProxyOutcome,
   type ProxyCall,
   type ProxyDeps,
+  type Placement,
 } from "../proxy/pipeline";
 
 // Re-exported: src/mcp/server.ts and others import these from here.
@@ -104,37 +105,53 @@ const SECRET_REF_PATTERN = /\{\{secret:([a-zA-Z0-9/_-]+)\}\}/g;
  *   These are commitments: the secret must exist AND the AppRole must have
  *   `proxy` capability on it. Failure is a 403/404, not silent pass-through.
  */
-function extractSecretRefs(req: ProxyRequest): { templateCandidates: string[]; explicit: string[] } {
+function extractSecretRefs(req: ProxyRequest): {
+  templateCandidates: string[];
+  explicit: string[];
+  placements: Record<string, Placement[]>;
+} {
   const templateCandidates = new Set<string>();
   const explicit = new Set<string>();
+  const placements: Record<string, Set<Placement>> = {};
+  const place = (path: string, where: Placement) => (placements[path] ??= new Set()).add(where);
 
-  const scan = (value: string) => {
+  const scan = (value: string, where: Placement) => {
     for (const match of value.matchAll(SECRET_REF_PATTERN)) {
       templateCandidates.add(match[1]);
+      place(match[1], where);
     }
   };
 
-  scan(req.url);
+  scan(req.url, "url");
   if (req.headers) {
-    for (const v of Object.values(req.headers)) scan(v);
+    for (const v of Object.values(req.headers)) scan(v, "header");
   }
   if (req.body !== undefined) {
-    scan(typeof req.body === "string" ? req.body : JSON.stringify(req.body));
+    scan(typeof req.body === "string" ? req.body : JSON.stringify(req.body), "body");
   }
 
   // Inject shorthand: values are secret paths (optionally prefixed with "basic:")
   if (req.inject) {
     for (const secretPath of Object.values(req.inject)) {
-      explicit.add(secretPath.replace(/^basic:/, ""));
+      const p = secretPath.replace(/^basic:/, "");
+      explicit.add(p);
+      place(p, "header");
     }
   }
 
   // Auto-inject: paths from array
   if (req.auto_inject) {
-    for (const secretPath of req.auto_inject) explicit.add(secretPath);
+    for (const secretPath of req.auto_inject) {
+      explicit.add(secretPath);
+      place(secretPath, "header");
+    }
   }
 
-  return { templateCandidates: Array.from(templateCandidates), explicit: Array.from(explicit) };
+  return {
+    templateCandidates: Array.from(templateCandidates),
+    explicit: Array.from(explicit),
+    placements: Object.fromEntries(Object.entries(placements).map(([k, v]) => [k, [...v]])),
+  };
 }
 
 /**
@@ -258,12 +275,24 @@ export function proxyRouter(
     // placeholder whose path doesn't resolve to a real secret is treated
     // as literal text and forwarded unchanged. Explicit references (inject
     // / auto_inject) are commitments: must exist + must have policy.
-    const { templateCandidates, explicit } = extractSecretRefs(req);
+    const { templateCandidates, explicit, placements } = extractSecretRefs(req);
 
     // Filter template candidates to only those that actually resolve to a
     // real secret. Unresolved candidates are dropped here; injectSecrets()
     // leaves any unmatched {{secret:path}} pattern literal in the output.
-    const liveTemplate = templateCandidates.filter((p) => Boolean(secrets.get(p)));
+    // A candidate the caller holds no proxy capability on is treated as
+    // literal text exactly like one that does not exist, so the response
+    // never reveals whether a hidden path exists (BRA-168).
+    const liveTemplate = templateCandidates.filter(
+      (p) => policies.check(auth.policies, p, "proxy") && Boolean(secrets.get(p))
+    );
+    // Operator-only signal for probing: the response stays the same.
+    for (const p of templateCandidates) {
+      if (!policies.check(auth.policies, p, "proxy")) {
+        audit.log({ identity: auth.identity, action: "proxy.forward", path: p, source_ip: sourceIp,
+          metadata: { target_url: req.url, reason: "template_ref_ignored" }, success: false });
+      }
+    }
 
     // The set of secrets that will actually be used by this request.
     const secretPaths = Array.from(new Set([...liveTemplate, ...explicit]));
@@ -289,11 +318,12 @@ export function proxyRouter(
       sourceIp,
       requestId: c.get("requestId"),
       secretPaths,
+      placements,
       auditUrl: req.url,
       resolveUrl: (resolved) => injectSecrets(req.url, resolved),
       auditAction: "proxy.forward",
     };
-    const authz = authorizeProxyCall(deps, call);
+    const authz = await authorizeProxyCall(deps, call);
     if (!authz.ok) {
       const d = authz.denial;
       const requestId = c.get("requestId");
@@ -312,6 +342,25 @@ export function proxyRouter(
         case "domain_blocked":
           return c.json(
             { error: `Domain ${d.hostname} is not in the allowed domains for secret ${d.path}`, request_id: requestId },
+            403
+          );
+        case "domain_unset":
+          return c.json(
+            {
+              error: `Secret ${d.path} has no allowed_domains, so it cannot be proxied. Ask the operator to set allowed_domains (or "*" for any host).`,
+              request_id: requestId,
+            },
+            403
+          );
+        case "placement_blocked":
+          return c.json(
+            {
+              error:
+                d.placement === "undeclared"
+                  ? `Secret ${d.path} restricts allowed_placements`
+                  : `Secret ${d.path} may not be placed in the ${d.placement} (allowed_placements)`,
+              request_id: requestId,
+            },
             403
           );
         case "path_prefix_blocked":

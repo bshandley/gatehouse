@@ -501,8 +501,10 @@ ever retrieving the raw value.
 
 ### Domain allowlisting
 
-Set `allowed_domains` in a secret's metadata to restrict which hosts the secret
-can be forwarded to:
+`allowed_domains` in a secret's metadata restricts which hosts the secret can
+be forwarded to. It is required for the proxy: since 0.25.0, a secret without
+it cannot be proxied (passthrough aliases excepted, since their host is fixed
+by `upstream_url`). Use `*` to allow any host explicitly.
 
 ```bash
 curl -X POST http://gatehouse.local:3100/v1/secrets/api-keys/example \
@@ -522,11 +524,30 @@ Each entry is one of:
 | `10.0.0.50:5230` | that IP on that port |
 | `[fd00::1]:8080` | an IPv6 address with a port |
 | `10.0.0.0/24` | any IP-literal host inside the range |
+| `*` | any host (explicit opt-out, flagged in the UI) |
 
 Separate entries with commas, spaces, or newlines. Gatehouse validates the
 list when the secret is written and rejects an invalid entry with a 400 that
 names it. The same applies to `allowed_path_prefixes` (each entry starts with
-`/`) and `auto_approve_from_ip` (IP addresses or CIDR ranges).
+`/`), `auto_approve_from_ip` (IP addresses or CIDR ranges), and
+`allowed_placements` (below).
+
+### Placement restriction
+
+`allowed_placements` limits where an agent may put the secret: `header`,
+`url`, `body`. Unset allows all three. `inject`, `auto_inject`, a
+`{{secret:...}}` in a header value, and passthrough count as `header`.
+
+```bash
+curl -X PATCH http://gatehouse.local:3100/v1/secrets/api-keys/example \
+  -H "Authorization: Bearer $GATEHOUSE_TOKEN" \
+  -d '{"metadata": {"allowed_domains": "api.example.com", "allowed_placements": "header"}}'
+```
+
+Use `header` for any secret that only ever travels in a header. A secret
+placed in a URL or body can be handed back by an upstream that transforms or
+stores its input, and the response scrubber cannot recognise a transformed
+value.
 
 ---
 

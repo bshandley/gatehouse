@@ -12,6 +12,7 @@ import type { AuthContext } from "../src/auth/middleware";
 import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { defaultAnyHost } from "./helpers/anyHost";
 
 /**
  * The gatehouse_proxy MCP tool on the shared proxy pipeline. Pins the tool's
@@ -72,7 +73,7 @@ describe("gatehouse_proxy MCP tool on the pipeline", () => {
     dir = mkdtempSync(join(tmpdir(), "gatehouse-mcp-pipeline-"));
     mkdirSync(join(dir, "config", "policies"), { recursive: true });
     db = initDB(dir);
-    secrets = new SecretsEngine(db, Buffer.from("e".repeat(64), "hex"));
+    secrets = defaultAnyHost(new SecretsEngine(db, Buffer.from("e".repeat(64), "hex")));
     policies = new PolicyEngine(join(dir, "config"), db);
     audit = new AuditLog(db);
     leases = new LeaseManager(db, secrets, audit);

@@ -8,6 +8,7 @@
  *   10.0.0.50          an IP literal (exact), any port
  *   [fd00::1]:8080     IPv6 literal with a port (brackets optional without one)
  *   10.0.0.0/24        any IP-literal host inside the range
+ *   *                  any host (explicit opt-out of the allowlist)
  *
  * The URL's port defaults from its scheme (http 80, https 443). An entry that
  * cannot be parsed matches nothing.
@@ -59,14 +60,17 @@ export function hostAllowed(
   url: string | URL,
   entries: string[]
 ): { allowed: boolean; hostname: string } {
+  // "*" matches like an empty list: no host judgement at all, so a bad URL
+  // falls through to the caller's own invalid-URL handling.
+  const anyHost = entries.length === 0 || entries.some((e) => e.trim() === "*");
   let parsed: URL;
   try {
     parsed = typeof url === "string" ? new URL(url) : url;
   } catch {
-    return { allowed: false, hostname: "invalid" };
+    return { allowed: anyHost, hostname: "invalid" };
   }
   const hostname = parsed.hostname.toLowerCase();
-  if (entries.length === 0) return { allowed: true, hostname };
+  if (anyHost) return { allowed: true, hostname };
   const port = parsed.port || DEFAULT_PORTS[parsed.protocol] || "";
   const allowed = entries.some((e) => entryMatches(e.trim(), hostname, port));
   return { allowed, hostname };

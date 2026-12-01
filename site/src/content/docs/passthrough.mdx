@@ -244,6 +244,7 @@ Errors that Gatehouse itself originates are JSON `{ "error", "code", "request_id
 | 400 | `bad_path` | The remainder would escape the upstream prefix, or the joined URL is invalid. |
 | 401 | `unauthenticated` | No valid Gatehouse credential in any slot. Sent whether or not the alias exists. |
 | 403 | `forbidden` | No `proxy` on the secret, upstream host not in `allowed_domains`, AppRole suspended, source IP not allowed, or the secret cannot be injected (check `header_name` and `auth_scheme`). |
+| 403 | `placement_not_allowed` | The secret's `allowed_placements` does not include `header`. |
 | 403 | `approval_required` | The secret has `requires_approval`. Carries the same lease fields `/v1/proxy` returns. |
 | 403 | `path_not_allowed` | The path is outside the secret's `allowed_path_prefixes`. |
 | 403 | `private_network_blocked` | The upstream host is a private or loopback address and the private-network policy blocks it (`GATEHOUSE_PROXY_ALLOW_PRIVATE`, `allow_private`). |

@@ -5,6 +5,34 @@ release notes (built from conventional-commit subjects between tags) carry the
 fine-grained per-commit log. This file summarises each release at a higher
 level.
 
+## [0.25.0] - 2026-11-30
+
+Security hardening. Seven fixes from an external report and an earlier internal review, two of which change defaults. Read **Upgrading** before you deploy.
+
+### Upgrading
+
+- **`allowed_domains` is now required for the proxy.** A secret without it cannot be used through `/v1/proxy` or `gatehouse_proxy` (403). On first boot of 0.25.0, every existing secret without `allowed_domains` is stamped once with `*` (any host), so nothing that worked before breaks. New secrets must name their hosts, or set `*` explicitly. Passthrough aliases are exempt: their host is fixed by `upstream_url`. The UI flags `*` as "any host"; narrow it when you can.
+- **AppRole tokens are re-checked on every request.** Suspending, deleting, or rotating the `secret_id` of an AppRole now cuts off tokens already issued, immediately. Agents that held a token across a rotation must log in again.
+- **Lease renewal is bounded.** A renew may not exceed the granted TTL and cannot extend a lease past its start plus 24 hours.
+- **AppRole edits apply to live tokens.** Removing a policy from an AppRole or narrowing its IP allowlist takes effect on the next request; tokens are authorized from the role as stored, not as issued.
+- **A value-only write clears metadata, including the stamped `*`.** As before, `POST /v1/secrets/<path>` or `gatehouse_put` without `metadata` replaces the stored metadata with nothing. That now also removes `allowed_domains`, so the secret stops being proxyable. Send the metadata along when you rotate a value.
+- **LAN names with the private-network block on.** With `GATEHOUSE_PROXY_ALLOW_PRIVATE=false` (or `allow_private=false`), a host name that resolves to a private address, or does not resolve through the system resolver (for example `.lan` or `.local` names), is now refused. Set `allow_private=true` on secrets that must reach such hosts.
+- **Templates you cannot proxy are literal text.** A `{{secret:...}}` that names a path you hold no `proxy` capability on is now forwarded as literal text, exactly like one that names no secret, instead of returning 403. The 403 revealed that the path existed.
+
+### Security
+
+- **Disabled admins lost admin everywhere.** `/v1/auth`, `/v1/onboard`, and `/v1/rotate` checked a token's signature and admin policy but not whether the user was still enabled, so a disabled or deleted admin's live token could re-enable itself or create a new admin. They now use the same verifier as every other route.
+- **`allowed_placements`** (new, opt-in): `header`, `url`, `body`. A secret placed in a URL or body could be sent to an allowed upstream that transforms its input and handed back past the scrubber. `header` alone prevents that. `inject`, `auto_inject`, a template in a header, and passthrough count as `header`.
+- **`allowed_domains` fails closed** (see Upgrading). `*` is a new valid entry.
+- **AppRole token generation.** AppRole JWTs carry a generation; rotation (rotate and onboard exchange) and suspension bump it. `/v1/auth/refresh` refuses a stale token instead of renewing it forever, and `/v1/auth/whoami` reports revoked tokens as invalid.
+- **Hidden paths are no longer revealed.** `GET /v1/secrets?prefix=` returned 403 when a prefix matched only secrets the caller could not see and 200 when it matched nothing. It now always returns the visible set, and every list call is audited with candidate and visible counts. `/v1/proxy` and `gatehouse_proxy` had the same oracle through `{{secret:...}}` templates (403 for an existing path, 400 for a missing one); both now answer the same.
+- **Private-network block resolves DNS.** With `GATEHOUSE_PROXY_ALLOW_PRIVATE=false` (or `allow_private=false` on a secret), a public name pointing at a private address passed because only the literal hostname was checked. Names are now resolved (5 second limit) and every address checked; an unresolvable name is refused. A name that rebinds with a very short TTL between the check and the fetch remains a residual risk.
+- **Lease renewal bounds** (see Upgrading). The caller must also still hold `lease` or `proxy` on the path.
+
+### Docs
+
+- Security page: four proxy scoping layers, DNS behaviour and its residual, and a new Revocation section. Integrations: `*` and `allowed_placements`. The installed skill's error decoder covers the new 403 causes.
+
 ## [0.24.1] - 2026-11-21
 
 ### Added

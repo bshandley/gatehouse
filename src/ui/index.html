@@ -3554,6 +3554,7 @@
       'header_name',
       'allowed_domains',
       'allowed_path_prefixes',
+      'allowed_placements',
       'allow_private',
       'tls_allow_insecure',
       'rate_limit_per_minute',
@@ -3871,11 +3872,16 @@
             <div class="form-group">
               <label class="form-label">Allowed domains</label>
               <input type="text" id="new-secret-allowed-domains" data-list-kind="host" placeholder="api.example.com, 10.0.0.50:5230" spellcheck="false">
-              <p class="form-help">Hosts this secret may be sent to. A domain covers its subdomains. Also accepts <code>*.domain</code>, <code>host:port</code>, and CIDR ranges.</p>
+              <p class="form-help">Hosts this secret may be sent to. Required for the proxy: a secret without it cannot be proxied. A domain covers its subdomains. Also accepts <code>*.domain</code>, <code>host:port</code>, CIDR ranges, and <code>*</code> for any host.</p>
             </div>
             <div class="form-group">
               <label class="form-label">Allowed path prefixes</label>
               <input type="text" id="new-secret-allowed-path-prefixes" data-list-kind="pathPrefix" placeholder="/v1/, /v2/" spellcheck="false">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Allowed placements</label>
+              <input type="text" id="new-secret-allowed-placements" data-list-kind="placement" placeholder="header" spellcheck="false">
+              <p class="form-help">Where an agent may put this secret: <code>header</code>, <code>url</code>, <code>body</code>. Empty allows all. <code>header</code> alone stops an upstream that echoes or transforms its input from handing the value back.</p>
             </div>
             <div class="form-group">
               <div class="toggle-wrap">
@@ -3960,6 +3966,7 @@
       state.header_name = document.getElementById('new-secret-header-name').value;
       state.allowed_domains = document.getElementById('new-secret-allowed-domains').value;
       state.allowed_path_prefixes = document.getElementById('new-secret-allowed-path-prefixes').value;
+      state.allowed_placements = document.getElementById('new-secret-allowed-placements').value;
       state.allow_private = document.getElementById('new-secret-allow-private').classList.contains('on');
       state.tls_allow_insecure = document.getElementById('new-secret-tls-allow-insecure').classList.contains('on');
       state.rate_limit_per_minute = document.getElementById('new-secret-rate-limit').value;
@@ -4005,7 +4012,7 @@
         ).join('')
       : '';
 
-    const advancedOpen = state.auth_scheme !== 'none' || state.allowed_domains || state.allowed_path_prefixes || state.allow_private || state.tls_allow_insecure || state.rate_limit_per_minute || state.auto_approve_from_ip || state.passthrough_alias || state.upstream_url || state.custom.length;
+    const advancedOpen = state.auth_scheme !== 'none' || state.allowed_domains || state.allowed_path_prefixes || state.allowed_placements || state.allow_private || state.tls_allow_insecure || state.rate_limit_per_minute || state.auto_approve_from_ip || state.passthrough_alias || state.upstream_url || state.custom.length;
 
     const html = `
       <div class="modal-overlay" onclick="if(event.target===this)this.remove()">
@@ -4058,11 +4065,16 @@
             <div class="form-group">
               <label class="form-label">Allowed domains</label>
               <input type="text" id="edit-secret-allowed-domains" data-list-kind="host" value="${esc(state.allowed_domains)}" placeholder="api.example.com, 10.0.0.50:5230" spellcheck="false">
-              <p class="form-help">Hosts this secret may be sent to. A domain covers its subdomains. Also accepts <code>*.domain</code>, <code>host:port</code>, and CIDR ranges.</p>
+              <p class="form-help">Hosts this secret may be sent to. Required for the proxy: a secret without it cannot be proxied. A domain covers its subdomains. Also accepts <code>*.domain</code>, <code>host:port</code>, CIDR ranges, and <code>*</code> for any host.</p>
             </div>
             <div class="form-group">
               <label class="form-label">Allowed path prefixes</label>
               <input type="text" id="edit-secret-allowed-path-prefixes" data-list-kind="pathPrefix" value="${esc(state.allowed_path_prefixes)}" placeholder="/v1/, /v2/" spellcheck="false">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Allowed placements</label>
+              <input type="text" id="edit-secret-allowed-placements" data-list-kind="placement" value="${esc(state.allowed_placements)}" placeholder="header" spellcheck="false">
+              <p class="form-help">Where an agent may put this secret: <code>header</code>, <code>url</code>, <code>body</code>. Empty allows all. <code>header</code> alone stops an upstream that echoes or transforms its input from handing the value back.</p>
             </div>
             <div class="form-group">
               <div class="toggle-wrap">
@@ -4145,6 +4157,7 @@
       editState.header_name = document.getElementById('edit-secret-header-name').value;
       editState.allowed_domains = document.getElementById('edit-secret-allowed-domains').value;
       editState.allowed_path_prefixes = document.getElementById('edit-secret-allowed-path-prefixes').value;
+      editState.allowed_placements = document.getElementById('edit-secret-allowed-placements').value;
       editState.allow_private = document.getElementById('edit-secret-allow-private').classList.contains('on');
       editState.tls_allow_insecure = document.getElementById('edit-secret-tls-allow-insecure').classList.contains('on');
       editState.rate_limit_per_minute = document.getElementById('edit-secret-rate-limit').value;

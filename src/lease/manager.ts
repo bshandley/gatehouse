@@ -36,6 +36,19 @@ const JUSTIFICATION_MIN = 10;
 const JUSTIFICATION_MAX = 2000;
 const REQUEST_TTL_MIN = 60;
 const REQUEST_TTL_MAX = 86400;
+
+/** A lease cannot be renewed past its start plus this (max_lease_ttl). */
+export const MAX_LEASE_LIFETIME_SECONDS = 86400;
+
+export type RenewResult =
+  | { ok: true; lease: Lease }
+  | { ok: false; reason: "not_renewable" | "max_lifetime" }
+  | { ok: false; reason: "ttl_exceeds_grant"; granted: number };
+
+/** Lease timestamps are ISO strings or SQLite datetime('now') ("YYYY-MM-DD HH:MM:SS", UTC). */
+function parseLeaseTime(t: string): number {
+  return new Date(/[zZ]|[+-]\d\d:\d\d$/.test(t) ? t : t.replace(" ", "T") + "Z").getTime();
+}
 const REQUEST_TTL_DEFAULT = 3600;
 /** Cap on justification text stored in audit metadata. Full text stays on the lease row. */
 const AUDIT_JUSTIFICATION_MAX = 200;
@@ -470,31 +483,38 @@ export class LeaseManager {
   }
 
   /**
-   * Extend a lease's expiry to now + ttlSeconds. Only valid for approved
-   * leases. Returns null if the lease is missing, not approved, revoked, or
-   * already expired.
+   * Extend an approved, live lease (BRA-167). Bounds:
+   *   - ttlSeconds may not exceed the granted TTL (ttl_seconds, which renew
+   *     never changes);
+   *   - the new expiry is clamped to the lease's start (approved_at, else
+   *     created_at) plus MAX_LEASE_LIFETIME_SECONDS; once that is reached
+   *     the lease cannot be renewed and a new lease or approval is needed.
    */
-  renew(leaseId: string, ttlSeconds: number, identity: string): Lease | null {
+  renew(leaseId: string, ttlSeconds: number, identity: string): RenewResult {
     const existing = this.getLease(leaseId);
-    if (!existing) return null;
-    if (existing.revoked) return null;
-    if (existing.status !== "approved") return null;
-    if (new Date(existing.expires_at).getTime() <= Date.now()) return null;
+    if (!existing || existing.revoked || existing.status !== "approved") return { ok: false, reason: "not_renewable" };
+    const now = Date.now();
+    if (new Date(existing.expires_at).getTime() <= now) return { ok: false, reason: "not_renewable" };
+    if (ttlSeconds > existing.ttl_seconds) return { ok: false, reason: "ttl_exceeds_grant", granted: existing.ttl_seconds };
 
-    const newExpiresAt = new Date(Date.now() + ttlSeconds * 1000);
+    const start = parseLeaseTime(existing.approved_at ?? existing.created_at);
+    const ceiling = start + MAX_LEASE_LIFETIME_SECONDS * 1000;
+    if (ceiling <= now) return { ok: false, reason: "max_lifetime" };
+    const newExpiresAt = new Date(Math.min(now + ttlSeconds * 1000, ceiling));
+
     this.db
-      .query("UPDATE leases SET expires_at = ?, ttl_seconds = ? WHERE id = ? AND revoked = 0")
-      .run(newExpiresAt.toISOString(), ttlSeconds, leaseId);
+      .query("UPDATE leases SET expires_at = ? WHERE id = ? AND revoked = 0")
+      .run(newExpiresAt.toISOString(), leaseId);
 
     this.audit.log({
       identity,
       action: "lease.renew",
       path: existing.secret_path,
       lease_id: leaseId,
-      metadata: { ttl: ttlSeconds.toString() },
+      metadata: { ttl: ttlSeconds.toString(), expires_at: newExpiresAt.toISOString() },
     });
 
-    return { ...existing, ttl_seconds: ttlSeconds, expires_at: newExpiresAt.toISOString() };
+    return { ok: true, lease: { ...existing, expires_at: newExpiresAt.toISOString() } };
   }
 
   revoke(leaseId: string, identity: string): boolean {

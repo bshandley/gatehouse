@@ -12,6 +12,7 @@ import { createServer, type Server } from "node:http";
 import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { defaultAnyHost } from "./helpers/anyHost";
 
 describe("proxy.forward audit row stamps approval lease_id", () => {
   let db: Database;
@@ -30,7 +31,7 @@ describe("proxy.forward audit row stamps approval lease_id", () => {
     mkdirSync(join(dir, "config", "policies"), { recursive: true });
 
     db = initDB(dir);
-    secrets = new SecretsEngine(db, Buffer.from("e".repeat(64), "hex"));
+    secrets = defaultAnyHost(new SecretsEngine(db, Buffer.from("e".repeat(64), "hex")));
     policies = new PolicyEngine(join(dir, "config"), db);
     audit = new AuditLog(db);
     leases = new LeaseManager(db, secrets, audit);

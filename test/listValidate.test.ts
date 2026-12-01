@@ -29,12 +29,12 @@ describe("validateEntry: host", () => {
   const ok = [
     "example.com", "api.example.com", "*.example.com", "localhost", "db.lab",
     "example.com:8443", "*.example.com:443", "10.0.0.50", "10.0.0.50:5230",
-    "10.0.0.0/24", "[::1]", "[fd00::1]:8080", "::1", "xn--bcher-kva.example",
+    "10.0.0.0/24", "[::1]", "[fd00::1]:8080", "::1", "xn--bcher-kva.example", "*",
   ];
   const bad = [
     "http://example.com", "https://example.com/path", "example.com/path", "exa mple.com",
     "-bad.example.com", "example..com", "example.com:0", "example.com:70000", "example.com:abc",
-    "10.0.0.999", "10.0.0.0/40", "*.", "*", "*example.com", "a.*.example.com", "[::1", "[zz::1]:80",
+    "10.0.0.999", "10.0.0.0/40", "*.", "**", "*:443", "*example.com", "a.*.example.com", "[::1", "[zz::1]:80",
   ];
   for (const e of ok) test(`accepts ${e}`, () => expect(validateEntry("host", e)).toBeNull());
   for (const e of bad) test(`rejects ${e}`, () => expect(typeof validateEntry("host", e)).toBe("string"));

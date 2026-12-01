@@ -79,6 +79,8 @@ function validPort(p) {
 }
 
 function validateHost(entry) {
+  // "*" alone: any host, explicitly (allowed_domains fails closed when unset).
+  if (entry === "*") return null;
   if (entry.includes("://")) return "enter a host, not a URL (drop the scheme)";
 
   // CIDR range, e.g. 10.0.0.0/24. A slash is otherwise a path, which is not a host.
@@ -134,8 +136,16 @@ function validatePhrase(entry) {
   return /^[^,\n\r]+$/.test(entry) && entry.trim() !== "" ? null : "must not be empty or contain commas";
 }
 
+/** Where a secret may be injected (allowed_placements). */
+export const PLACEMENTS = ["header", "url", "body"];
+
+function validatePlacement(entry) {
+  return PLACEMENTS.includes(entry) ? null : "must be header, url, or body";
+}
+
 const VALIDATORS = {
   phrase: validatePhrase,
+  placement: validatePlacement,
   cidr: validateCidr,
   host: validateHost,
   pathPrefix: validatePathPrefix,
