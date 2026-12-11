@@ -2909,25 +2909,21 @@
         err.classList.remove('hidden');
       }
     } else {
-      const input = document.getElementById('login-token');
-      const t = input.value.trim();
-      if (!t) { err.textContent = 'Token required'; err.classList.remove('hidden'); return; }
+      const enteredToken = document.getElementById('login-token').value.trim();
+      if (!enteredToken) { err.textContent = 'Token required'; err.classList.remove('hidden'); return; }
 
       try {
-        const res = await fetch('/health');
-        if (!res.ok) throw new Error('Server unreachable');
-        await api('/v1/audit?limit=1');
-        completeLogin(t);
-      } catch (e) {
-        if (e.message.includes('401') || e.message.includes('Invalid') || e.message.includes('Missing')) {
-          localStorage.removeItem('gatehouseToken');
-          token = null;
-          err.textContent = 'Invalid token';
-        } else {
-          localStorage.setItem('gatehouseToken', t);
-          showApp();
+        const res = await fetch('/v1/auth/whoami', {
+          headers: { 'Authorization': `Bearer ${enteredToken}` },
+        });
+        if (!res.ok) {
+          err.textContent = res.status === 401 ? 'Invalid token' : 'Login failed';
+          err.classList.remove('hidden');
           return;
         }
+        completeLogin(enteredToken);
+      } catch {
+        err.textContent = 'Server unreachable';
         err.classList.remove('hidden');
       }
     }
