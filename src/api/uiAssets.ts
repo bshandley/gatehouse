@@ -15,7 +15,7 @@ import { readdirSync } from "node:fs";
 export const UI_CSP =
   "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data:;";
 
-const MODULES = ["secret-form-metadata.js", "secret-detail-render.js", "list-validate.js", "list-input.js", "shell.js"];
+const MODULES = ["secret-form-metadata.js", "secret-detail-render.js", "list-validate.js", "list-input.js", "shell.js", "login-token.js"];
 
 const UI_DIR = new URL("../ui/", import.meta.url).pathname;
 

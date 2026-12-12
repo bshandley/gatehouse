@@ -2044,6 +2044,7 @@
     <script type="module" src="/ui/secret-form-metadata.js"></script>
     <script type="module" src="/ui/list-input.js"></script>
     <script type="module" src="/ui/shell.js"></script>
+    <script type="module" src="/ui/login-token.js"></script>
     <script type="module" src="/ui/secret-detail-render.js"></script>
 </head>
 <body>
@@ -2913,23 +2914,14 @@
       const t = input.value.trim();
       if (!t) { err.textContent = 'Token required'; err.classList.remove('hidden'); return; }
 
-      try {
-        const res = await fetch('/health');
-        if (!res.ok) throw new Error('Server unreachable');
-        await api('/v1/audit?limit=1');
-        completeLogin(t);
-      } catch (e) {
-        if (e.message.includes('401') || e.message.includes('Invalid') || e.message.includes('Missing')) {
-          localStorage.removeItem('gatehouseToken');
-          token = null;
-          err.textContent = 'Invalid token';
-        } else {
-          localStorage.setItem('gatehouseToken', t);
-          showApp();
-          return;
-        }
-        err.classList.remove('hidden');
-      }
+      // Check the pasted token itself. api() sends the page token, which is
+      // still unset here, and a 401 there signs the page out without a message.
+      const check = window.LoginToken
+        ? await window.LoginToken.checkLoginToken(t)
+        : { ok: false, error: 'Sign-in script failed to load. Reload the page.' };
+      if (check.ok) { completeLogin(t); return; }
+      err.textContent = check.error;
+      err.classList.remove('hidden');
     }
   }
 

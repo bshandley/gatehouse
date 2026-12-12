@@ -8,7 +8,7 @@ const app = new Hono();
 app.route("/ui", uiAssetsRouter());
 
 describe("UI assets", () => {
-  for (const name of ["secret-form-metadata.js", "secret-detail-render.js", "list-validate.js", "list-input.js", "shell.js"]) {
+  for (const name of ["secret-form-metadata.js", "secret-detail-render.js", "list-validate.js", "list-input.js", "shell.js", "login-token.js"]) {
     test(`serves /ui/${name} as JavaScript`, async () => {
       const res = await app.request(`/ui/${name}`);
       expect(res.status).toBe(200);
@@ -54,6 +54,16 @@ describe("UI assets", () => {
       .map((m) => m[1])
       .filter((u) => /<(link|script|img)/.test(html.slice(Math.max(0, html.indexOf(u) - 200), html.indexOf(u))) && !/<a /.test(html.slice(Math.max(0, html.indexOf(u) - 60), html.indexOf(u))));
     expect(external).toEqual([]);
+  });
+
+  test("every module the page loads is served", async () => {
+    const html = readFileSync(join(import.meta.dir, "../src/ui/index.html"), "utf8");
+    const loaded = [...html.matchAll(/<script type="module" src="(\/ui\/[a-z-]+\.js)"><\/script>/g)].map((m) => m[1]);
+    expect(loaded.length).toBeGreaterThanOrEqual(5);
+    expect(loaded).toContain("/ui/login-token.js");
+    for (const src of loaded) {
+      expect((await app.request(src)).status).toBe(200);
+    }
   });
 
   test("the page CSP allows only same-origin fonts and styles", () => {
