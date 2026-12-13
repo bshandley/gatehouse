@@ -5,6 +5,12 @@ release notes (built from conventional-commit subjects between tags) carry the
 fine-grained per-commit log. This file summarises each release at a higher
 level.
 
+## [0.25.1] - 2026-12-13
+
+### Fixed
+
+- **Token sign-in works again.** The Token tab on the login screen checked the page's own token, still unset there, instead of the one you pasted. Every attempt got a 401, the page signed itself out, and the login screen came back with no message. It now checks the pasted token and signs in only on success. A bad token shows "Invalid token"; a refused one (suspended AppRole, source IP not permitted) shows the server's reason; an unreachable or failing server shows an error and stores nothing. Fixed by Scott (sudoesnt); also reported in GitHub PR #5 by cameronhatfield.
+
 ## [0.25.0] - 2026-11-30
 
 Security hardening. Seven fixes from an external report and an earlier internal review, two of which change defaults. Read **Upgrading** before you deploy.
