@@ -12,6 +12,7 @@ import {
   treeAuthChip,
   hygieneFlags,
   hygieneBadgeHtml,
+  countAnyHost,
   formatHygieneSummary,
   passthroughBaseUrl,
   passthroughSectionHtml,
@@ -57,6 +58,10 @@ describe("postureChips", () => {
 
   test("allowed_domains * is flagged as any host", () => {
     expect(postureChips({ allowed_domains: "*" })).toContainEqual({ label: "SCOPE", value: "any host", variant: "warn" });
+  });
+
+  test("a * separated by whitespace is any host, as the proxy reads it", () => {
+    expect(postureChips({ allowed_domains: "api.example.com *" })).toContainEqual({ label: "SCOPE", value: "any host", variant: "warn" });
   });
 
   test("requires_approval=true is an accent chip", () => {
@@ -320,6 +325,30 @@ describe("formatHygieneSummary", () => {
 
   test("shows only the nonzero bucket", () => {
     expect(formatHygieneSummary({ stale_90d: 2, older_18mo: 0, total_secrets: 9 })).toBe("2 unused 90d");
+  });
+
+  test("appends the any host count it is given", () => {
+    expect(formatHygieneSummary({ stale_90d: 1, older_18mo: 0, total_secrets: 9 }, 4)).toBe(
+      "1 unused 90d, 4 open to any host"
+    );
+    expect(formatHygieneSummary({ stale_90d: 0, older_18mo: 0, total_secrets: 9 }, 2)).toBe("2 open to any host");
+    expect(formatHygieneSummary({ stale_90d: 0, older_18mo: 0, total_secrets: 9 }, 0)).toBe("");
+  });
+});
+
+describe("countAnyHost", () => {
+  test("counts list items with a * entry, and nothing else", () => {
+    const secrets = [
+      { path: "a", metadata: { allowed_domains: "*" } },
+      { path: "b", metadata: { allowed_domains: "api.example.com, *" } },
+      { path: "c", metadata: { allowed_domains: "*.example.com" } },
+      { path: "d", metadata: { allowed_domains: "api.example.com", note: "rotate * monthly" } },
+      { path: "e", metadata: {} },
+      { path: "f" },
+    ];
+    expect(countAnyHost(secrets)).toBe(2);
+    expect(countAnyHost([])).toBe(0);
+    expect(countAnyHost(undefined)).toBe(0);
   });
 });
 

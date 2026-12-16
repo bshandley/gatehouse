@@ -229,6 +229,16 @@ export function canonicalizeUpstreamUrl(raw) {
   return { ok: true, value: `${url.protocol}//${url.host}${path}` };
 }
 
+/**
+ * True when an allowed_domains value opts out of the host allowlist: one of
+ * its entries is exactly "*". "*.example.com" is a scoped wildcard and does
+ * not count. Splits the way the proxy does, so the UI flags what the proxy
+ * will treat as any host.
+ */
+export function allowsAnyHost(allowedDomains) {
+  return splitList(allowedDomains).some((entry) => entry === "*");
+}
+
 if (typeof window !== "undefined") {
-  window.ListValidate = { splitList, splitModeFor, validateEntry, parseList, normalizeList, KINDS, PASSTHROUGH_ALIAS_PATTERN, canonicalizeUpstreamUrl };
+  window.ListValidate = { splitList, splitModeFor, validateEntry, parseList, normalizeList, KINDS, PASSTHROUGH_ALIAS_PATTERN, canonicalizeUpstreamUrl, allowsAnyHost };
 }

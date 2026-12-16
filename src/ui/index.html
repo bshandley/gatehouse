@@ -3332,7 +3332,7 @@
       const leaseCountEl = document.getElementById('dash-leases-count');
       if (leaseCountEl) leaseCountEl.textContent = leaseCount ? ` (${leaseCount})` : '';
 
-      renderPosture(postureData);
+      renderPosture(postureData, window.SecretDetail ? window.SecretDetail.countAnyHost(secretsData.secrets) : 0);
 
       renderLeaseTable(leasesData.leases || [], 'dash-leases-body');
 
@@ -3347,7 +3347,7 @@
     }
   }
 
-  function renderPosture(posture) {
+  function renderPosture(posture, anyHost = 0) {
     const redEl = document.getElementById('stat-redactions');
     const blkEl = document.getElementById('stat-blocked');
     const nudge = document.getElementById('dash-hygiene-nudge');
@@ -3370,7 +3370,7 @@
     }
     // Hygiene nudge: only present when there is something to act on.
     if (nudge && nudgeText) {
-      const summary = window.SecretDetail ? window.SecretDetail.formatHygieneSummary(posture.hygiene) : '';
+      const summary = window.SecretDetail ? window.SecretDetail.formatHygieneSummary(posture.hygiene, anyHost) : '';
       if (summary) {
         nudgeText.textContent = summary;
         nudge.classList.add('visible');

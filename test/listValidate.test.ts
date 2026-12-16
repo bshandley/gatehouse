@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { splitList, splitModeFor, validateEntry, parseList, normalizeList } from "../src/ui/list-validate.js";
+import { splitList, splitModeFor, validateEntry, parseList, normalizeList, allowsAnyHost } from "../src/ui/list-validate.js";
 
 describe("splitList", () => {
   test("splits on commas, spaces, tabs and newlines", () => {
@@ -106,5 +106,25 @@ describe("comma mode and the phrase kind", () => {
   });
   test("normalizeList with phrase uses comma splitting", () => {
     expect(normalizeList("phrase", "SELECT, LOCK TABLES", ",")).toEqual({ ok: true, value: "SELECT,LOCK TABLES" });
+  });
+});
+
+describe("allowsAnyHost", () => {
+  test("true only when an entry is exactly *", () => {
+    expect(allowsAnyHost("*")).toBe(true);
+    expect(allowsAnyHost("api.example.com, *")).toBe(true);
+    expect(allowsAnyHost(" * ")).toBe(true);
+    expect(allowsAnyHost("api.example.com *")).toBe(true);
+    expect(allowsAnyHost("api.example.com\n*")).toBe(true);
+  });
+
+  test("false for scoped wildcards, named hosts, and missing values", () => {
+    expect(allowsAnyHost("*.example.com")).toBe(false);
+    expect(allowsAnyHost("api.example.com, 10.0.0.0/24")).toBe(false);
+    expect(allowsAnyHost("")).toBe(false);
+    expect(allowsAnyHost(undefined)).toBe(false);
+    expect(allowsAnyHost(null)).toBe(false);
+    expect(allowsAnyHost(["*"])).toBe(false);
+    expect(allowsAnyHost("**")).toBe(false);
   });
 });

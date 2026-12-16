@@ -1,6 +1,8 @@
 // Pure formatters for the Secrets page detail panel.
 // No DOM, no globals. Imported by bun test and by index.html.
 
+import { allowsAnyHost } from "./list-validate.js";
+
 const KNOWN_AUTH_SCHEMES = new Set(["bearer", "basic", "header", "query"]);
 
 function esc(s) {
@@ -29,7 +31,7 @@ export function postureChips(metadata) {
     chips.push({ label: "AUTH", value, variant: "neutral" });
   }
 
-  if (m.allowed_domains && String(m.allowed_domains).split(",").some((d) => d.trim() === "*")) {
+  if (allowsAnyHost(m.allowed_domains)) {
     // "*" is an explicit opt-out of the host allowlist (BRA-165).
     chips.push({ label: "SCOPE", value: "any host", variant: "warn" });
   } else if (m.allowed_domains) {
@@ -193,11 +195,16 @@ export function hygieneBadgeHtml(secret) {
   return html;
 }
 
-export function formatHygieneSummary(hygiene) {
-  if (!hygiene) return "";
+/** How many of the listed secrets have a "*" entry in allowed_domains. */
+export function countAnyHost(secrets) {
+  return (secrets || []).filter((s) => allowsAnyHost(s && s.metadata && s.metadata.allowed_domains)).length;
+}
+
+export function formatHygieneSummary(hygiene, anyHost = 0) {
   const parts = [];
-  if (hygiene.stale_90d > 0) parts.push(`${hygiene.stale_90d} unused 90d`);
-  if (hygiene.older_18mo > 0) parts.push(`${hygiene.older_18mo} over 18mo`);
+  if (hygiene && hygiene.stale_90d > 0) parts.push(`${hygiene.stale_90d} unused 90d`);
+  if (hygiene && hygiene.older_18mo > 0) parts.push(`${hygiene.older_18mo} over 18mo`);
+  if (anyHost > 0) parts.push(`${anyHost} open to any host`);
   return parts.join(", ");
 }
 
@@ -217,6 +224,7 @@ if (typeof window !== "undefined") {
     treeAuthChip,
     hygieneFlags,
     hygieneBadgeHtml,
+    countAnyHost,
     formatHygieneSummary,
   };
 }
