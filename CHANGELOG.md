@@ -5,6 +5,16 @@ release notes (built from conventional-commit subjects between tags) carry the
 fine-grained per-commit log. This file summarises each release at a higher
 level.
 
+## [0.25.2] - 2026-12-15
+
+### Added
+
+- **The dashboard counts secrets open to any host.** The hygiene nudge now adds "N open to any host" for secrets whose `allowed_domains` includes `*`, such as those the 0.25.0 upgrade stamped. Counted in the browser from the existing secrets list; no API change. By Scott (sudoesnt).
+
+### Fixed
+
+- **SCOPE chip reads `allowed_domains` the way the proxy does.** It split on commas only, so `api.example.com *` showed as a named host while the proxy treated it as any host. It now splits on commas and whitespace, and shows "any host".
+
 ## [0.25.1] - 2026-12-13
 
 ### Fixed
