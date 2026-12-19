@@ -1,0 +1,42 @@
+---
+title: "HashiCorp Vault vs Gatehouse for AI Agents"
+description: "HashiCorp Vault is the incumbent general-purpose secret store. Gatehouse is an agent-native vault: single container, passthrough proxy, dynamic DB creds, approval leases. Here's an honest comparison."
+sidebar_order: 8
+sidebar_group: "USING GATEHOUSE"
+---
+
+HashiCorp Vault is a serious piece of software. If you need PKI issuance, transit encryption, raft HA, and a decade of enterprise compliance tooling, Vault wins — no contest. This page is about the narrower question: **running AI agents that need API credentials**, where Vault's generality becomes overhead.
+
+## What Vault gives you
+
+- Battle-tested secret engine (KV v2), dynamic secrets for databases, PKI, transit
+- Fine-grained policies in HCL, token lifecycles, namespaces
+- Enterprise scale: HA, replication, audit device ecosystem
+
+## What that costs for agent workloads
+
+- **Operational weight.** Vault wants a real deployment: unseal keys, storage backend, policy management. For a homelab or small team running a handful of agents, that's a lot of machinery.
+- **Agents hold the secret.** With KV, your agent fetches the credential and holds it — in process memory, in an env var, in a config file. Prompt injection, shell history, and crash dumps all become exfiltration vectors. Vault can't fix what the agent does with the secret once it has it.
+- **Agent-specific primitives are yours to build.** Per-agent identity, approval flows for production access, "what did this agent actually use the key for" auditing — you wire all of that together yourself.
+
+## What Gatehouse does differently
+
+- **Single Docker container.** Boot it, get a bootstrap token, store secrets. No unseal ceremony.
+- **Passthrough proxy: the credential never enters the agent.** Point any SDK, CLI, or tool at `https://your-gatehouse/p/<alias>/` and Gatehouse forwards to the real API with the real key injected at the edge. The agent never sees it, so it can't leak it.
+- **AppRoles per agent** with scoped policies, short-lived tokens, and an audit trail of every use.
+- **Dynamic secrets** for PostgreSQL, MySQL, MongoDB, and Redis out of the box — short-lived, per-lease.
+- **Approval leases** for the "agent wants to touch production" moments.
+
+## Honest summary
+
+| Need | Better fit |
+|---|---|
+| Enterprise PKI, transit, HA, compliance breadth | Vault |
+| Agents calling LLM/provider APIs without holding keys | Gatehouse |
+| Homelab / small team, one container | Gatehouse |
+| Dynamic DB credentials with per-lease TTLs | Both, Gatehouse with less setup |
+| Deep Vault ecosystem integration | Vault |
+
+Gatehouse isn't a Vault replacement for general secret management — it's a different tool for a different shape of problem: **agents that need credentials but shouldn't possess them**. Many setups run both: Vault for infra secrets, Gatehouse for agent-facing API keys.
+
+Start with [Getting Started](/docs/getting-started/) or read the [threat model](/docs/security/) to see exactly where the boundary sits.

@@ -1,0 +1,39 @@
+---
+title: "Changelog"
+description: "Recent Gatehouse releases: security hardening, passthrough proxy, distribution templates, and more. Full history on GitHub."
+sidebar_order: 5
+sidebar_group: "REFERENCE"
+---
+
+Gatehouse ships frequently. This page tracks the recent highlights; the full history, with per-commit detail, lives in the [GitHub releases](https://github.com/bshandley/gatehouse/releases).
+
+## v0.25.2 — December 2026
+
+- Dashboard now counts secrets open to any host (the `allowed_domains: *` hygiene nudge added by the 0.25.0 upgrade).
+- SCOPE chip reads `allowed_domains` the same way the proxy does.
+
+## v0.25.1 — December 2026
+
+- **Fixed: Token sign-in.** The Token tab on the login screen checked the page's own (unset) token instead of the pasted one, so every attempt 401'd. Now it checks the pasted token; invalid tokens show a clear message.
+
+## v0.25.0 — December 2026
+
+- **Security hardening: seven fixes** from an external report and an internal review, two of which change defaults.
+- **`allowed_domains` is now required for the proxy.** A secret without it can't be used through `/v1/proxy` or `gatehouse_proxy` (403). Existing secrets without it were stamped on first boot.
+- Read the [Upgrading notes](https://github.com/bshandley/gatehouse/releases/tag/v0.25.0) before deploying.
+
+## v0.24.1 — November 2026
+
+- **TrueNAS SCALE template** — install through Apps → Discover → Install via YAML on SCALE 24.10+.
+
+## v0.24.0 — November 2026
+
+- **Passthrough proxy.** Any SDK, CLI, or tool with a base-URL setting can use the vault by changing that URL. `/p/<alias>/...` forwards to the real upstream with the real key injected at the edge — no envelope, no code changes. See the [Passthrough docs](/docs/passthrough/).
+
+## v0.23.0 — November 2026
+
+- **Distribution.** A bare container boots with nothing configured: first boot generates a one-time bootstrap root token. Install templates for four self-hosting catalogs.
+
+---
+
+Older releases (v0.22.0 and back) are on [GitHub](https://github.com/bshandley/gatehouse/releases). Gatehouse was first published in April 2026 and has shipped continuously since.

@@ -1,0 +1,51 @@
+---
+title: "Secrets for CI Jobs and GitHub Actions"
+description: "GitHub Actions secrets are plaintext to anyone with repo access, with no per-job scoping and manual rotation. Gatehouse gives every workflow a scoped AppRole, injects credentials at the proxy, and audits every use."
+sidebar_order: 12
+sidebar_group: "USING GATEHOUSE"
+---
+
+GitHub Actions secrets have a known shape of problem:
+
+- **Plaintext to a wide audience.** Anyone with repo read access can often read or use org/repo secrets; fork PRs and third-party actions expand the blast radius further.
+- **No per-job scoping.** A secret is available to every job that declares it — the deploy job's key is readable by the test job.
+- **Manual rotation.** Rotating means editing every secret in every repo, then hoping nothing broke.
+- **No usage attribution.** Actions logs don't tell you which workflow run used a credential, or whether it was used at all.
+
+## The Gatehouse pattern
+
+**1. Store the credential once.** Your registry password, your deploy key, your LLM API key for AI-assisted CI — one secret each in Gatehouse, with `allowed_domains` locked to the upstream.
+
+**2. One AppRole per workflow (or per job).** The deploy workflow gets a deploy AppRole; the AI-assisted code review job gets its own. Each AppRole has a scoped policy and a short-lived token.
+
+**3. The workflow authenticates and uses the credential through the proxy.**
+
+```yaml
+jobs:
+  deploy:
+    steps:
+      - name: Deploy via Gatehouse
+        env:
+          GATEHOUSE_URL: ${{ secrets.GATEHOUSE_URL }}
+          GATEHOUSE_ROLE_TOKEN: ${{ secrets.GATEHOUSE_DEPLOY_ROLE }}
+        run: |
+          # Credential is injected at the proxy edge; the job never holds it.
+          curl -sf https://gatehouse.internal/p/registry/ -d @artifact.tar.gz
+```
+
+The only thing in GitHub's secret store is the Gatehouse URL and a scoped role token — not the real credential. If a role token leaks, it's one alias, one policy, until you suspend it.
+
+## What you get
+
+- **Least privilege per workflow.** Test jobs can't read deploy credentials, because they have a different AppRole with a different policy.
+- **Audit trail.** Every use of every secret is logged: which AppRole, when, against which upstream. That's the attribution GitHub Secrets never gave you.
+- **Rotation without touching GitHub.** Rotate the upstream credential in Gatehouse; workflows keep working.
+- **Approval leases for production.** Want a human to approve before an agent or workflow touches prod? Gatehouse leases gate the credential behind an approval.
+- **Dynamic database credentials.** CI jobs that need DB access can get short-lived, per-run credentials from the [dynamic secret providers](/docs/providers/) instead of a standing password.
+
+## Related
+
+- [Passthrough](/docs/passthrough/) — base-URL swap for any tool
+- [Secrets for Claude Code](/docs/use-cases/claude-code/) and [Cursor agents](/docs/use-cases/cursor/) — the same pattern for coding agents
+- [Authentication](/docs/authentication/) — AppRoles, tokens, SSO
+- [Security & Threat Model](/docs/security/) — what this does and doesn't protect against

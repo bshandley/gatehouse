@@ -1,0 +1,37 @@
+---
+title: "Gatehouse vs TRM Gatehouse"
+description: "Same name, different projects. TRM Labs' Gatehouse is an enterprise credential broker; gatehouse.to is a self-hosted secrets vault and passthrough proxy for AI agents. Here's the difference."
+sidebar_order: 7
+sidebar_group: "USING GATEHOUSE"
+---
+
+There are two open-source projects called "Gatehouse" for AI agent credentials. This page tells them apart.
+
+**TRM Labs' Gatehouse** (`trmlabs/trm-gatehouse`, open-sourced October 2026) is a credential broker and policy gateway from TRM Labs, a blockchain compliance company. It sits between your agents and your providers, brokers credentials, and enforces policy decisions — think enterprise access control plane.
+
+**Gatehouse (gatehouse.to)** — this project, first published April 2026, six months earlier — is a self-hosted secrets vault with a passthrough proxy. One Docker container, AGPL-3.0, homelab-first. The core idea: credentials never enter your agent's process at all. Your agent calls Gatehouse, Gatehouse forwards the request to the real API with the real key injected at the edge, and the response comes back. The key lives only in the vault.
+
+## Side by side
+
+| | Gatehouse (gatehouse.to) | TRM Gatehouse |
+|---|---|---|
+| First published | April 2026 | October 2026 |
+| Model | Vault + passthrough proxy | Credential broker + policy gateway |
+| Deployment | Single Docker container, self-hosted | Self-hosted service, enterprise-oriented |
+| License | AGPL-3.0 | Open source (see repo) |
+| Credential delivery | Injected at the proxy edge; never handed to the agent | Broked by the gateway |
+| Dynamic secrets | PostgreSQL, MySQL, MongoDB, Redis built in | Not the focus |
+| Extras | AppRoles per agent, approval leases, pattern learning, OIDC SSO, TOTP 2FA | Policy engine, access governance |
+| Target user | Homelab, indie, small teams running agents | Enterprise platform teams |
+
+## When to pick which
+
+**Pick gatehouse.to if** you want a single-container vault you can run on a homelab box or a $5 VPS, you want credentials injected at the proxy rather than distributed to agents, you need dynamic database credentials, or you want AGPL software you can audit end to end.
+
+**Pick TRM's Gatehouse if** you're an enterprise that needs a policy/access-control plane in front of many providers, you already run TRM's compliance stack, or you want brokered governance rather than a vault.
+
+## The honest overlap
+
+Both solve "give my AI agents API credentials without scattering keys." If you found this page from a TRM search, you probably wanted one of them. The differentiator that matters: **Gatehouse.to keeps the credential out of the agent's hands entirely** (passthrough injection), while a broker model still hands the credential to something in the request path. For prompt-injected agents and leaked shell history, injection at the edge is the stronger posture.
+
+See [Passthrough](/docs/passthrough/) for how the proxy works, and the [security threat model](/docs/security/) for what Gatehouse does and doesn't protect against.

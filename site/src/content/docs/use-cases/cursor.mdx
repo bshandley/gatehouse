@@ -1,0 +1,39 @@
+---
+title: "Credentials for Cursor Agents"
+description: "Background agents in Cursor need provider keys. Give each one a Gatehouse AppRole and a passthrough alias so the key is injected at the proxy edge and never lands in the agent's environment."
+sidebar_order: 11
+sidebar_group: "USING GATEHOUSE"
+---
+
+Cursor's background agents run with provider credentials — OpenAI, Anthropic, whatever your workflow touches — and by default those credentials live in config files and environment variables on the machine (or container) running the agent. Same story as every CLI: the key is in the process, the process spawns subprocesses, and anything that reads the environment gets the key.
+
+## The pattern
+
+Gatehouse's [passthrough](/docs/passthrough/) works with anything that has a base-URL setting — which includes Cursor's agent runtime pointed at an OpenAI-compatible endpoint:
+
+**1. One secret per upstream.** Store your OpenAI (or Anthropic) key in Gatehouse with a passthrough alias (`openai`), `upstream_url` set to the real API, and `allowed_domains` locked to it.
+
+**2. One AppRole per agent surface.** Your laptop's Cursor, your CI runner's Cursor, and any self-hosted worker each get their own AppRole scoped to the aliases they need. Short-lived tokens, full audit trail.
+
+**3. Point the agent at Gatehouse.**
+
+```bash
+export OPENAI_BASE_URL="https://gatehouse.internal/p/openai/"
+export OPENAI_API_KEY="***"   # AppRole token — scoped, auditable, revocable
+```
+
+The agent calls Gatehouse; Gatehouse injects the real key at the edge and forwards. The real key never enters the agent's environment, its logs, or any crash dump.
+
+## Why this beats the status quo
+
+- **Self-hosted workers are the risky part.** A Cursor worker running unattended on a server is exactly the place you don't want a long-lived provider key sitting in a dotenv file. An AppRole token that dies on suspension is a much better thing to leak.
+- **Per-agent attribution.** When something goes wrong, the audit log says which AppRole used the key, when, and against which upstream. "The key" can't tell you that.
+- **Rotation without redeployment.** Rotate the upstream key in Gatehouse once; every agent keeps working through its alias.
+- **`allowed_domains` is enforced.** Since 0.25.0 the proxy refuses secrets without a domain allowlist, so a leaked AppRole token can't be used to proxy to arbitrary hosts through your vault.
+
+## Related
+
+- [Passthrough](/docs/passthrough/) — the base-URL swap pattern for any SDK or CLI
+- [Secrets for Claude Code](/docs/use-cases/claude-code/) — the same pattern for Anthropic
+- [Secrets for CI jobs](/docs/use-cases/github-actions/) — GitHub Actions and scheduled jobs
+- [Integrations](/docs/integrations/) — full integration list

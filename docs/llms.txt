@@ -1,0 +1,23 @@
+# Gatehouse
+
+> A self-hosted secrets vault built for AI agents. Credentials never leave the vault — agents proxy HTTP requests through Gatehouse and get responses back while the credential stays server-side.
+
+Gatehouse is an AGPL-3.0 self-hosted credential vault and passthrough proxy for AI agents, automation, and CI jobs. AppRoles per agent, dynamic secrets (PostgreSQL, MySQL, MongoDB, Redis), approval leases, pattern learning, OIDC SSO, Docker deployment. Published April 2026.
+
+## Docs
+
+- [Getting Started](https://gatehouse.to/docs/getting-started/): Install Gatehouse with Docker and store your first secret
+- [Core Concepts](https://gatehouse.to/docs/concepts/): Proxy mode, leasing, dynamic secrets, pattern learning
+- [Passthrough](https://gatehouse.to/docs/passthrough/): Use the agent secrets vault from any SDK, CLI, or tool by changing its base URL
+- [For Agents](https://gatehouse.to/docs/for-agents/): Agent-facing API reference — auth, secret access, MCP tools
+- [API Reference](https://gatehouse.to/docs/api-reference/): REST endpoints and MCP tools
+- [Authentication](https://gatehouse.to/docs/authentication/): Root token, users, AppRoles, OIDC SSO
+- [Integrations](https://gatehouse.to/docs/integrations/): Claude Code, Codex, Cursor, and more
+- [Security & Threat Model](https://gatehouse.to/docs/security/): What Gatehouse protects against, what it doesn't, and how to deploy safely
+- [Backup & Recovery](https://gatehouse.to/docs/backup/): Master key, backups, restore
+- [Dynamic Secret Providers](https://gatehouse.to/docs/providers/): Per-provider setup for PostgreSQL, MySQL, MongoDB, Redis
+- [Web UI Tour](https://gatehouse.to/docs/web-ui/): Control panel walkthrough
+
+## Optional
+
+- [GitHub](https://github.com/bshandley/gatehouse): Source, issues, releases (AGPL-3.0)

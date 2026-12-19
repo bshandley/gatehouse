@@ -1,0 +1,40 @@
+---
+title: "Gatehouse vs Infisical (Agent Vault)"
+description: "Infisical is a general-purpose secrets platform with an Agent Vault product. Gatehouse is an agent-first vault where credentials are injected at the proxy edge and never handed to the agent. The real difference: delivery vs injection."
+sidebar_order: 9
+sidebar_group: "USING GATEHOUSE"
+---
+
+Infisical is a well-built general-purpose secrets platform — sync, env vars, certs, and an "Agent Vault" product aimed squarely at AI workloads. Gatehouse overlaps with its agent story, but the two take opposite approaches to the central question: **what happens to the credential?**
+
+## Infisical's model: delivery
+
+Infisical hands the secret to the agent (or its runtime). The agent authenticates, fetches the value, and holds it — in memory, in an env var, in the process. From there, everything that can read the process can read the secret: prompt injection that runs `printenv`, a compromised dependency, a crash dump, shell history.
+
+## Gatehouse's model: injection
+
+Gatehouse's [passthrough proxy](/docs/passthrough/) means the credential never reaches the agent at all. You point your SDK, CLI, or tool at a Gatehouse base URL (`/p/<alias>/...`), Gatehouse forwards the request upstream with the real key injected at the edge, and the response comes back. The agent's process, environment, and logs contain no credential — there's nothing to leak.
+
+This matters more than it sounds for agent workloads, because agents are exactly the workloads that run untrusted input (the whole point of them) and therefore exactly the workloads most likely to be prompt-injected into exfiltrating whatever they're holding.
+
+## Side by side
+
+| | Gatehouse | Infisical |
+|---|---|---|
+| Credential reaches the agent? | No — injected at proxy edge | Yes — fetched and held |
+| Deployment | Single Docker container, SQLite | Server + sync, self-host or cloud |
+| Scope | Agent credentials first | General secrets platform (env vars, certs, infra) |
+| Dynamic DB secrets | PostgreSQL, MySQL, MongoDB, Redis built in | Via integrations |
+| Per-agent identity | AppRoles with scoped policies, audit trail | Machine identities / service tokens |
+| Approval flows | Approval leases for sensitive access | Not the focus |
+| License | AGPL-3.0 | MIT core + enterprise features |
+
+## When to pick which
+
+**Infisical** if you need a general secrets platform for a whole org — CI env vars, infrastructure secrets, cert management, secret sync across services — and agents are one consumer among many.
+
+**Gatehouse** if the agent *is* the workload: you want per-agent AppRoles, keys that never enter the process, dynamic database credentials with leases, and approval gates — in one container you can run on a homelab box.
+
+They're not mutually exclusive. Plenty of setups run Infisical (or Vault) for infra secrets and Gatehouse for the agent-facing layer where injection-at-the-edge is the point.
+
+See the [threat model](/docs/security/) for the full picture of what Gatehouse protects against — including what it doesn't.

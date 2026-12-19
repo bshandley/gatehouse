@@ -11,8 +11,20 @@ interface Props {
 }
 
 const { title, description = "A self-hosted secrets vault built for AI agents. Credentials never leave the vault.", ogImage = "/og-image.png" } = Astro.props;
-const fullTitle = title === "Gatehouse" ? title : `${title} · Gatehouse`;
+const fullTitle = title === "Gatehouse" || title.includes("Gatehouse") ? title : `${title} · Gatehouse`;
 const canonical = new URL(Astro.url.pathname, Astro.site).toString();
+const schema = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "Gatehouse",
+  url: "https://gatehouse.to/",
+  description: description,
+  applicationCategory: "DeveloperApplication",
+  operatingSystem: "Linux, Docker",
+  license: "https://www.gnu.org/licenses/agpl-3.0.html",
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  codeRepository: "https://github.com/bshandley/gatehouse",
+};
 ---
 
 <!DOCTYPE html>
@@ -31,6 +43,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site).toString();
     <meta property="og:url" content={canonical} />
     <meta property="og:image" content={new URL(ogImage, Astro.site).toString()} />
     <meta name="twitter:card" content="summary_large_image" />
+    <script is:inline type="application/ld+json" set:html={JSON.stringify(schema)} />
   </head>
   <body>
     <Nav />

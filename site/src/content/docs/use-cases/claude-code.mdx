@@ -1,0 +1,46 @@
+---
+title: "Secrets for Claude Code"
+description: "Stop scattering ANTHROPIC_API_KEY across env files and settings. Give Claude Code a Gatehouse AppRole and a passthrough alias so the key is injected at the proxy and never enters the process."
+sidebar_order: 10
+sidebar_group: "USING GATEHOUSE"
+---
+
+Claude Code holds its credential the way every CLI does: an `ANTHROPIC_API_KEY` in your environment, a `.claude/settings.json`, or a shell export. That means:
+
+- Every subprocess Claude Code spawns inherits it
+- Anything that can read `/proc` or run `printenv` gets the key
+- Prompt injection that convinces Claude to run `env` or `cat ~/.bashrc` walks out with it
+- Rotating the key means touching every machine and every dotenv file
+
+## The Gatehouse setup
+
+**1. Store the key once.** In the Gatehouse web UI, create a secret with your Anthropic key. Give it:
+
+- A passthrough alias, e.g. `anthropic`
+- `upstream_url`: `https://api.anthropic.com`
+- `allowed_domains`: `api.anthropic.com` (required since 0.25.0 — the proxy refuses secrets without it)
+
+**2. Create an AppRole for the Claude Code instance.** Scope it to that secret only. Short-lived token; every use is audited.
+
+**3. Point Claude Code at the passthrough.** Instead of exporting the raw key, set the base URL:
+
+```bash
+export ANTHROPIC_BASE_URL="https://gatehouse.internal/p/anthropic/"
+export ANTHROPIC_API_KEY="***"   # the AppRole token, not the real key
+```
+
+Claude Code sends its requests to Gatehouse; Gatehouse forwards them to `api.anthropic.com` with the real key injected at the edge. The real key never appears in Claude's environment, its subprocesses, or its logs. The AppRole token in the env is scoped, auditable, and revocable — and if it leaks, it buys access to exactly one alias until you rotate it.
+
+## What you get
+
+- **One key, many agents.** Every Claude Code instance, every automation, every dev box uses the same upstream key through its own AppRole. Rotate upstream once; nothing else changes.
+- **Per-agent scoping.** A Claude Code running in CI gets a different AppRole than your laptop, each with its own policy and audit trail.
+- **Revocation that means something.** Suspend an AppRole and the token dies — including the one sitting in a leaked shell history.
+- **Approval leases** if you want human sign-off before an agent can use the key at all.
+
+## Related
+
+- [Passthrough](/docs/passthrough/) — how `/p/<alias>/` works for any SDK or CLI
+- [Integrations](/docs/integrations/) — Claude Code, Codex, Cursor, and more
+- [Authentication](/docs/authentication/) — AppRoles, tokens, OIDC SSO
+- [Secrets for CI jobs](/docs/use-cases/github-actions/) — the same pattern for GitHub Actions

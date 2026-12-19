@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en" data-astro-cid-hkbrpulz><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>For Agents · Gatehouse</title><meta name="description" content="Agent-facing API reference for Gatehouse: auth, secret access, proxy mode, dynamic secrets, errors."><link rel="canonical" href="https://gatehouse.to/docs/for-agents/"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><meta property="og:type" content="website"><meta property="og:title" content="For Agents · Gatehouse"><meta property="og:description" content="Agent-facing API reference for Gatehouse: auth, secret access, proxy mode, dynamic secrets, errors."><meta property="og:url" content="https://gatehouse.to/docs/for-agents/"><meta property="og:image" content="https://gatehouse.to/og-image.png"><meta name="twitter:card" content="summary_large_image"><link rel="stylesheet" href="/_assets/Base.DWMW-wVu.css"><link rel="stylesheet" href="/_assets/_..Ca2pNeYm.css"></head><body data-astro-cid-hkbrpulz><header class="site-nav" data-astro-cid-wpvy4v7s><div class="container nav-inner" data-astro-cid-wpvy4v7s><a href="/" class="brand" aria-label="Gatehouse home" data-astro-cid-wpvy4v7s><span class="logo" style="--logo-size:26px" data-astro-cid-f7espo7c><svg viewBox="190 50 220 230" width="26" height="26" preserveAspectRatio="xMidYMid meet" aria-hidden="true" data-astro-cid-f7espo7c><g transform="translate(0,328) scale(0.1,-0.1)" data-astro-cid-f7espo7c><path fill="#6c63ff" d="M2490 2696 l-485 -122 0 -519 c0 -471 2 -528 19 -605 73 -333 278 -607 608 -812 134 -83 327 -172 373 -172 48 0 282 114 411 199 257 171 449 412 528 661 52 167 51 156 51 719 l0 529 -485 123 c-267 67 -496 122 -510 122 -14 0 -243 -55 -510 -123z" data-astro-cid-f7espo7c></path><path fill="#ffffff" d="M2935 2303 c-278 -41 -485 -277 -485 -553 0 -259 188 -492 439 -545 89 -19 137 -19 224 0 105 22 192 70 272 150 107 106 165 235 165 366 0 89 1 89 -242 89 -192 0 -206 1 -223 20 -31 34 -86 45 -127 26 -85 -40 -92 -154 -12 -207 48 -32 119 -19 147 28 6 10 47 13 169 13 l160 0 -7 -37 c-32 -172 -206 -321 -386 -331 -323 -19 -548 312 -413 607 115 254 444 331 654 155 57 -48 120 -29 120 36 0 46 -102 121 -219 159 -60 20 -183 32 -236 24z" data-astro-cid-f7espo7c></path></g></svg><span class="wordmark" data-astro-cid-f7espo7c>Gatehouse</span></span></a><nav data-astro-cid-wpvy4v7s><a href="/docs/getting-started/" data-astro-cid-wpvy4v7s>Docs</a><a href="/docs/for-agents/" data-astro-cid-wpvy4v7s>Agents</a><a href="https://github.com/bshandley/gatehouse" target="_blank" rel="noopener" data-astro-cid-wpvy4v7s>GitHub <span aria-hidden="true" data-astro-cid-wpvy4v7s>↗</span></a></nav></div></header><main data-astro-cid-hkbrpulz><div class="container docs-shell" data-astro-cid-lpetmyok><aside class="sidebar" data-astro-cid-wv7whodv><nav data-astro-cid-wv7whodv><section class="group" data-astro-cid-wv7whodv><h4 data-astro-cid-wv7whodv>GETTING STARTED</h4><ul data-astro-cid-wv7whodv><li data-astro-cid-wv7whodv><a href="/docs/getting-started/" class data-astro-cid-wv7whodv>Getting Started</a></li></ul></section><section class="group" data-astro-cid-wv7whodv><h4 data-astro-cid-wv7whodv>CORE CONCEPTS</h4><ul data-astro-cid-wv7whodv><li data-astro-cid-wv7whodv><a href="/docs/concepts/" class data-astro-cid-wv7whodv>Core Concepts</a></li></ul></section><section class="group" data-astro-cid-wv7whodv><h4 data-astro-cid-wv7whodv>USING GATEHOUSE</h4><ul data-astro-cid-wv7whodv><li data-astro-cid-wv7whodv><a href="/docs/authentication/" class data-astro-cid-wv7whodv>Authentication</a></li><li data-astro-cid-wv7whodv><a href="/docs/web-ui/" class data-astro-cid-wv7whodv>Web UI Tour</a></li><li data-astro-cid-wv7whodv><a href="/docs/providers/" class data-astro-cid-wv7whodv>Dynamic Secret Providers</a></li><li data-astro-cid-wv7whodv><a href="/docs/security/" class data-astro-cid-wv7whodv>Security &amp; Threat Model</a></li><li data-astro-cid-wv7whodv><a href="/docs/backup/" class data-astro-cid-wv7whodv>Backup &amp; Recovery</a></li><li data-astro-cid-wv7whodv><a href="/docs/passthrough/" class data-astro-cid-wv7whodv>Passthrough</a></li></ul></section><section class="group" data-astro-cid-wv7whodv><h4 data-astro-cid-wv7whodv>REFERENCE</h4><ul data-astro-cid-wv7whodv><li data-astro-cid-wv7whodv><a href="/docs/api-reference/" class data-astro-cid-wv7whodv>API Reference</a></li><li data-astro-cid-wv7whodv><a href="/docs/for-agents/" class="current" data-astro-cid-wv7whodv>For Agents</a></li><li data-astro-cid-wv7whodv><a href="/docs/integrations/" class data-astro-cid-wv7whodv>Integrations</a></li></ul></section></nav></aside><article class="prose" data-astro-cid-lpetmyok><h1>For Agents</h1>
+<!DOCTYPE html><html lang="en" data-astro-cid-hkbrpulz><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>For Agents · Gatehouse</title><meta name="description" content="Agent-facing API reference for Gatehouse: auth, secret access, proxy mode, dynamic secrets, errors."><link rel="canonical" href="https://gatehouse.to/docs/for-agents/"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><meta property="og:type" content="website"><meta property="og:title" content="For Agents · Gatehouse"><meta property="og:description" content="Agent-facing API reference for Gatehouse: auth, secret access, proxy mode, dynamic secrets, errors."><meta property="og:url" content="https://gatehouse.to/docs/for-agents/"><meta property="og:image" content="https://gatehouse.to/og-image.png"><meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Gatehouse","url":"https://gatehouse.to/","description":"Agent-facing API reference for Gatehouse: auth, secret access, proxy mode, dynamic secrets, errors.","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, Docker","license":"https://www.gnu.org/licenses/agpl-3.0.html","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"codeRepository":"https://github.com/bshandley/gatehouse"}</script><link rel="stylesheet" href="/_assets/Base.DWMW-wVu.css"><link rel="stylesheet" href="/_assets/_..Ca2pNeYm.css"></head><body data-astro-cid-hkbrpulz><header class="site-nav" data-astro-cid-wpvy4v7s><div class="container nav-inner" data-astro-cid-wpvy4v7s><a href="/" class="brand" aria-label="Gatehouse home" data-astro-cid-wpvy4v7s><span class="logo" style="--logo-size:26px" data-astro-cid-f7espo7c><svg viewBox="190 50 220 230" width="26" height="26" preserveAspectRatio="xMidYMid meet" aria-hidden="true" data-astro-cid-f7espo7c><g transform="translate(0,328) scale(0.1,-0.1)" data-astro-cid-f7espo7c><path fill="#6c63ff" d="M2490 2696 l-485 -122 0 -519 c0 -471 2 -528 19 -605 73 -333 278 -607 608 -812 134 -83 327 -172 373 -172 48 0 282 114 411 199 257 171 449 412 528 661 52 167 51 156 51 719 l0 529 -485 123 c-267 67 -496 122 -510 122 -14 0 -243 -55 -510 -123z" data-astro-cid-f7espo7c></path><path fill="#ffffff" d="M2935 2303 c-278 -41 -485 -277 -485 -553 0 -259 188 -492 439 -545 89 -19 137 -19 224 0 105 22 192 70 272 150 107 106 165 235 165 366 0 89 1 89 -242 89 -192 0 -206 1 -223 20 -31 34 -86 45 -127 26 -85 -40 -92 -154 -12 -207 48 -32 119 -19 147 28 6 10 47 13 169 13 l160 0 -7 -37 c-32 -172 -206 -321 -386 -331 -323 -19 -548 312 -413 607 115 254 444 331 654 155 57 -48 120 -29 120 36 0 46 -102 121 -219 159 -60 20 -183 32 -236 24z" data-astro-cid-f7espo7c></path></g></svg><span class="wordmark" data-astro-cid-f7espo7c>Gatehouse</span></span></a><nav data-astro-cid-wpvy4v7s><a href="/docs/getting-started/" data-astro-cid-wpvy4v7s>Docs</a><a href="/docs/for-agents/" data-astro-cid-wpvy4v7s>Agents</a><a href="https://github.com/bshandley/gatehouse" target="_blank" rel="noopener" data-astro-cid-wpvy4v7s>GitHub <span aria-hidden="true" data-astro-cid-wpvy4v7s>↗</span></a></nav></div></header><main data-astro-cid-hkbrpulz><div class="container docs-shell" data-astro-cid-lpetmyok><aside class="sidebar" data-astro-cid-wv7whodv><nav data-astro-cid-wv7whodv><section class="group" data-astro-cid-wv7whodv><h4 data-astro-cid-wv7whodv>GETTING STARTED</h4><ul data-astro-cid-wv7whodv><li data-astro-cid-wv7whodv><a href="/docs/getting-started/" class data-astro-cid-wv7whodv>Getting Started</a></li></ul></section><section class="group" data-astro-cid-wv7whodv><h4 data-astro-cid-wv7whodv>CORE CONCEPTS</h4><ul data-astro-cid-wv7whodv><li data-astro-cid-wv7whodv><a href="/docs/concepts/" class data-astro-cid-wv7whodv>Core Concepts</a></li></ul></section><section class="group" data-astro-cid-wv7whodv><h4 data-astro-cid-wv7whodv>USING GATEHOUSE</h4><ul data-astro-cid-wv7whodv><li data-astro-cid-wv7whodv><a href="/docs/authentication/" class data-astro-cid-wv7whodv>Authentication</a></li><li data-astro-cid-wv7whodv><a href="/docs/web-ui/" class data-astro-cid-wv7whodv>Web UI Tour</a></li><li data-astro-cid-wv7whodv><a href="/docs/providers/" class data-astro-cid-wv7whodv>Dynamic Secret Providers</a></li><li data-astro-cid-wv7whodv><a href="/docs/security/" class data-astro-cid-wv7whodv>Security &amp; Threat Model</a></li><li data-astro-cid-wv7whodv><a href="/docs/backup/" class data-astro-cid-wv7whodv>Backup &amp; Recovery</a></li><li data-astro-cid-wv7whodv><a href="/docs/passthrough/" class data-astro-cid-wv7whodv>Passthrough</a></li><li data-astro-cid-wv7whodv><a href="/docs/vs-trm-gatehouse/" class data-astro-cid-wv7whodv>Gatehouse vs TRM Gatehouse</a></li><li data-astro-cid-wv7whodv><a href="/docs/vs-hashicorp-vault/" class data-astro-cid-wv7whodv>HashiCorp Vault vs Gatehouse for AI Agents</a></li><li data-astro-cid-wv7whodv><a href="/docs/vs-infisical/" class data-astro-cid-wv7whodv>Gatehouse vs Infisical (Agent Vault)</a></li><li data-astro-cid-wv7whodv><a href="/docs/use-cases/claude-code/" class data-astro-cid-wv7whodv>Secrets for Claude Code</a></li><li data-astro-cid-wv7whodv><a href="/docs/use-cases/cursor/" class data-astro-cid-wv7whodv>Credentials for Cursor Agents</a></li><li data-astro-cid-wv7whodv><a href="/docs/use-cases/github-actions/" class data-astro-cid-wv7whodv>Secrets for CI Jobs and GitHub Actions</a></li></ul></section><section class="group" data-astro-cid-wv7whodv><h4 data-astro-cid-wv7whodv>REFERENCE</h4><ul data-astro-cid-wv7whodv><li data-astro-cid-wv7whodv><a href="/docs/api-reference/" class data-astro-cid-wv7whodv>API Reference</a></li><li data-astro-cid-wv7whodv><a href="/docs/for-agents/" class="current" data-astro-cid-wv7whodv>For Agents</a></li><li data-astro-cid-wv7whodv><a href="/docs/integrations/" class data-astro-cid-wv7whodv>Integrations</a></li><li data-astro-cid-wv7whodv><a href="/docs/changelog/" class data-astro-cid-wv7whodv>Changelog</a></li></ul></section></nav></aside><article class="prose" data-astro-cid-lpetmyok><h1>For Agents</h1>
 <p>This document is written for AI agents that need to authenticate with and use Gatehouse. It covers every step from login to secret access. All examples use <code>curl</code> but any HTTP client works.</p>
 <p><strong>Base URL:</strong> <code>http://&lt;gatehouse-host&gt;:3100</code></p>
 <h2 id="authentication">Authentication<a class="heading-anchor" aria-label="Link to this heading" href="#authentication">#</a></h2>
@@ -72,43 +72,6 @@
 <p><strong>Do not confuse <code>secret_id</code> with a secret path.</strong> The <code>secret_id</code> from AppRole login is a vault credential (like a password). It is not a reference to a stored secret. After login, discard it from your working context. To find actual secrets, use <code>GET /v1/secrets?prefix=</code> (see “List available secrets” below).</p>
 <h2 id="what-you-can-do-depends-on-your-policy">What you can do depends on your policy<a class="heading-anchor" aria-label="Link to this heading" href="#what-you-can-do-depends-on-your-policy">#</a></h2>
 <p>Your AppRole has one or more policies that control which secret paths you can access and what operations you can perform. Common capabilities:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 <table><thead><tr><th>Capability</th><th>What it allows</th></tr></thead><tbody><tr><td><code>read</code></td><td>Read a secret’s value</td></tr><tr><td><code>list</code></td><td>List secret paths under a prefix (note: <code>read</code> also grants listing)</td></tr><tr><td><code>write</code></td><td>Create or update secrets</td></tr><tr><td><code>delete</code></td><td>Delete secrets</td></tr><tr><td><code>lease</code></td><td>Check out a secret with a TTL (also used for dynamic secrets)</td></tr><tr><td><code>proxy</code></td><td>Use secrets through the HTTP proxy without seeing raw values</td></tr><tr><td><code>admin</code></td><td>Full access to configuration and management</td></tr></tbody></table>
 <p>If you get <code>{&quot;error&quot;: &quot;Forbidden&quot;}</code>, your policy does not grant the required capability on that path. Ask your operator to check your policy rules.</p>
 <h2 id="reading-secrets">Reading secrets<a class="heading-anchor" aria-label="Link to this heading" href="#reading-secrets">#</a></h2>
@@ -344,137 +307,14 @@
 <span class="line"><span style="color:#E06C75">  &quot;request_id&quot;</span><span style="color:#ABB2BF">: </span><span style="color:#98C379">&quot;uuid-for-debugging&quot;</span></span>
 <span class="line"><span style="color:#ABB2BF">}</span></span></code></pre>
 <p>Common HTTP status codes:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 <table><thead><tr><th>Code</th><th>Meaning</th></tr></thead><tbody><tr><td>400</td><td>Bad request (invalid input, missing fields)</td></tr><tr><td>401</td><td>Unauthorized (missing or expired token, re-login needed)</td></tr><tr><td>403</td><td>Forbidden (valid token, but policy does not allow this action on this path). With <code>requires_approval: true</code> in the body, the secret needs an approved lease first (see “Approval-gated secrets” in the skill).</td></tr><tr><td>404</td><td>Not found (secret path does not exist)</td></tr><tr><td>409</td><td>Conflict. The lease is not in a state that allows the call (renewing a lease that is not approved, or approving or denying one that is no longer pending), or a user with that name already exists.</td></tr><tr><td>410</td><td>Gone. An onboarding or rotate link was already used or has expired.</td></tr><tr><td>413</td><td>Request body too large. The request’s <code>Content-Length</code> is above <code>GATEHOUSE_MAX_BODY_SIZE</code> (default 1 MiB).</td></tr><tr><td>429</td><td>Rate limited. Sent for AppRole and per-secret proxy limits, repeated failed logins, and onboarding or rotate link creation and exchange. The <code>Retry-After</code> header and the <code>retry_after</code> body field give the seconds to wait. Do not retry sooner.</td></tr><tr><td>502</td><td>Upstream or provider error. From <code>POST /v1/proxy</code>: the upstream request failed, or its response was larger than the proxy body limit. From dynamic checkout: the provider backend failed or is unreachable.</td></tr><tr><td>504</td><td>Proxy timeout. The upstream did not answer within the request <code>timeout</code> (the proxy limit caps it).</td></tr></tbody></table>
 <h2 id="mcp-interface">MCP interface<a class="heading-anchor" aria-label="Link to this heading" href="#mcp-interface">#</a></h2>
 <p>If your harness supports MCP (Model Context Protocol), you can use Gatehouse as an MCP tool server instead of calling the REST API directly.</p>
 <p><strong>Endpoint:</strong> <code>POST /v1/mcp</code> (Streamable HTTP transport)</p>
 <p><strong>Auth:</strong> Same <code>Authorization: Bearer &lt;JWT&gt;</code> header as the REST API.</p>
 <p><strong>Protocol:</strong> JSON-RPC 2.0. Method names follow the MCP standard:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 <table><thead><tr><th>Method</th><th>Description</th></tr></thead><tbody><tr><td><code>initialize</code></td><td>Handshake, returns server capabilities</td></tr><tr><td><code>tools/list</code></td><td>List available tools</td></tr><tr><td><code>tools/call</code></td><td>Call a tool by name</td></tr></tbody></table>
 <p><strong>Available tools:</strong></p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 <table><thead><tr><th>Tool name</th><th>What it does</th></tr></thead><tbody><tr><td><code>gatehouse_get</code></td><td>Read a secret value</td></tr><tr><td><code>gatehouse_put</code></td><td>Store/update a secret</td></tr><tr><td><code>gatehouse_list</code></td><td>List secret paths</td></tr><tr><td><code>gatehouse_lease</code></td><td>Check out a secret with TTL</td></tr><tr><td><code>gatehouse_checkout</code></td><td>Check out temporary credentials from a dynamic secret</td></tr><tr><td><code>gatehouse_request_access</code></td><td>Request an approval-gated lease on a secret</td></tr><tr><td><code>gatehouse_revoke</code></td><td>Revoke an active lease</td></tr><tr><td><code>gatehouse_scrub</code></td><td>Redact credentials from text</td></tr><tr><td><code>gatehouse_proxy</code></td><td>Forward HTTP request with secret injection</td></tr><tr><td><code>gatehouse_patterns</code></td><td>Query learned API call patterns for a secret</td></tr><tr><td><code>gatehouse_status</code></td><td>Health check and identity info</td></tr></tbody></table>
 <p>Most agent harnesses handle the MCP protocol automatically. See <code>docs/integrations.md</code> for harness-specific setup (Claude Code, Codex, Windsurf, Cursor, etc.).</p>
 <h2 id="quick-start-checklist">Quick start checklist<a class="heading-anchor" aria-label="Link to this heading" href="#quick-start-checklist">#</a></h2>

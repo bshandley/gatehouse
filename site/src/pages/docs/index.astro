@@ -1,4 +1,94 @@
 ---
-const base = import.meta.env.BASE_URL;
-return Astro.redirect(`${base}docs/getting-started/`);
+import { getCollection } from "astro:content";
+import Base from "../../layouts/Base.astro";
+
+const entries = await getCollection("docs");
+const groups = ["GETTING STARTED", "CORE CONCEPTS", "USING GATEHOUSE", "REFERENCE"] as const;
+const grouped = groups
+  .map((group) => ({
+    group,
+    items: entries
+      .filter((e) => e.data.sidebar_group === group)
+      .sort((a, b) => a.data.sidebar_order - b.data.sidebar_order),
+  }))
+  .filter((g) => g.items.length > 0);
 ---
+
+<Base
+  title="Docs"
+  description="Gatehouse documentation: install with Docker, store secrets, proxy requests through the vault, and give AI agents credentials without handing them over."
+>
+  <div class="container docs-index">
+    <h1>Gatehouse Docs</h1>
+    <p class="lede">
+      Everything you need to run Gatehouse: install it, store your first secret,
+      and point agents, CLIs, and CI jobs at the vault instead of holding keys themselves.
+    </p>
+
+    {
+      grouped.map((g) => (
+        <section class="doc-group">
+          <h2>{g.group}</h2>
+          <div class="doc-grid">
+            {g.items.map((item) => (
+              <a class="doc-card" href={`/docs/${item.id}/`}>
+                <h3>{item.data.title}</h3>
+                <p>{item.data.description}</p>
+              </a>
+            ))}
+          </div>
+        </section>
+      ))
+    }
+  </div>
+</Base>
+
+<style>
+  .docs-index {
+    padding-top: 2.5rem;
+    padding-bottom: 4rem;
+  }
+  .docs-index h1 {
+    margin-bottom: 0.5rem;
+  }
+  .lede {
+    color: var(--text-secondary);
+    max-width: 60ch;
+    margin-bottom: 2.5rem;
+  }
+  .doc-group {
+    margin-bottom: 2.5rem;
+  }
+  .doc-group h2 {
+    font-size: 0.8rem;
+    letter-spacing: 0.08em;
+    color: var(--text-secondary);
+    margin-bottom: 1rem;
+  }
+  .doc-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1rem;
+  }
+  .doc-card {
+    display: block;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.1rem 1.2rem;
+    background: rgba(255, 255, 255, 0.02);
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .doc-card:hover {
+    border-color: var(--accent, #6cf);
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .doc-card h3 {
+    margin: 0 0 0.4rem;
+    font-size: 1rem;
+  }
+  .doc-card p {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+  }
+</style>
